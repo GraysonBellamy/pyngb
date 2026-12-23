@@ -1,6 +1,7 @@
 """The Python half of the in-browser converter (docs/converter/ngb_web.py)."""
 
 import importlib.util
+import inspect
 import io
 import json
 import zipfile
@@ -11,6 +12,11 @@ import polars as pl
 import pytest
 
 from pyngb import add_dtg, apply_dsc_calibration, normalize_to_initial_length, read_ngb
+
+# The browser always loads the polars that Pyodide ships, so the converter may
+# use features newer than the oldest polars the package itself supports.
+if "decimal_comma" not in inspect.signature(pl.DataFrame.write_csv).parameters:
+    pytest.skip("polars is too old for the converter", allow_module_level=True)
 
 ROOT = Path(__file__).parent.parent
 FILES = ROOT / "tests" / "test_files"
