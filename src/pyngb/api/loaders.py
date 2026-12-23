@@ -3,17 +3,30 @@ High-level API functions for loading NGB data.
 """
 
 import re
+from dataclasses import asdict
 from pathlib import Path
 from typing import Literal, overload
 
 import polars as pl
 import pyarrow as pa
 
-from ..baseline import BaselineSubtractor, apply_expansion_standard
+from ..baseline import (
+    BaselineSubtractor,
+    Segment,
+    apply_expansion_standard,
+    recorded_segments,
+)
 from ..config import ParsingConfig
 from ..constants import FIELD_APPLICABILITY, FileMetadata
 from ..exceptions import NGBStreamNotFoundError
-from ..format import build_dataframe, build_metadata, count_runs, load_document
+from ..format import (
+    NGBDocument,
+    build_dataframe,
+    build_metadata,
+    count_runs,
+    load_document,
+    segment_rows,
+)
 from ..format.extract import embedded_correction_sample_length
 from ..util import (
     add_processing_step,
@@ -68,10 +81,19 @@ def _load(path: str | Path, limits: ParsingConfig | None):
         return load_document(path, streams=(1, 2), limits=limits)
 
 
+def _assemble(
+    doc: NGBDocument, metadata: FileMetadata, run_index: int
+) -> tuple[FileMetadata, pl.DataFrame, list[Segment]]:
+    frame = build_dataframe(doc, run=run_index)
+    program = metadata.get("temperature_program", {})
+    segments = recorded_segments(segment_rows(doc, run=run_index), program)
+    return metadata, frame, segments
+
+
 def _parse(
     path: str | Path, limits: ParsingConfig | None, run: str = "sample"
-) -> tuple[FileMetadata, pl.DataFrame]:
-    """Parse metadata and one measurement run through the document layer.
+) -> tuple[FileMetadata, pl.DataFrame, list[Segment]]:
+    """Parse metadata, one measurement run and its segments through the document layer.
 
     Single seam shared by every full-parse path (plain, baseline sample,
     baseline reference) so the two halves can never diverge.
@@ -89,12 +111,12 @@ def _parse(
             f"{path} contains no embedded correction run; only "
             '"Sample + Correction" .ngb-ds3/.ngb-dla files carry one'
         )
-    return build_metadata(doc), build_dataframe(doc, run=run_index)
+    return _assemble(doc, build_metadata(doc), run_index)
 
 
 def _parse_baseline(
     path: str | Path, limits: ParsingConfig | None, *, require_embedded: bool = False
-) -> tuple[FileMetadata, pl.DataFrame]:
+) -> tuple[FileMetadata, pl.DataFrame, list[Segment]]:
     """Parse a file *as a baseline*: the correction curves it provides.
 
     A standalone ``.ngb-bs3`` / ``.ngb-cla`` IS a correction measurement, so
@@ -127,7 +149,7 @@ def _parse_baseline(
         length = embedded_correction_sample_length(doc)
         if length is not None and length > 0:
             metadata["sample_length"] = length
-    return metadata, build_dataframe(doc, run=run_index)
+    return _assemble(doc, metadata, run_index)
 
 
 @overload
@@ -137,7 +159,7 @@ def read_ngb(
     return_metadata: Literal[False] = False,
     run: Literal["sample", "correction", "corrected"] = "sample",
     baseline_file: None = None,
-    dynamic_axis: str | None = None,
+    dynamic_axis: str = "time",
     limits: ParsingConfig | None = None,
 ) -> pa.Table: ...
 
@@ -149,7 +171,7 @@ def read_ngb(
     return_metadata: Literal[True],
     run: Literal["sample", "correction", "corrected"] = "sample",
     baseline_file: None = None,
-    dynamic_axis: str | None = None,
+    dynamic_axis: str = "time",
     limits: ParsingConfig | None = None,
 ) -> tuple[FileMetadata, pa.Table]: ...
 
@@ -161,7 +183,7 @@ def read_ngb(
     return_metadata: Literal[False] = False,
     run: Literal["sample", "correction", "corrected"] = "sample",
     baseline_file: str | Path,
-    dynamic_axis: str | None = None,
+    dynamic_axis: str = "time",
     limits: ParsingConfig | None = None,
 ) -> pa.Table: ...
 
@@ -173,7 +195,7 @@ def read_ngb(
     return_metadata: Literal[True],
     run: Literal["sample", "correction", "corrected"] = "sample",
     baseline_file: str | Path,
-    dynamic_axis: str | None = None,
+    dynamic_axis: str = "time",
     limits: ParsingConfig | None = None,
 ) -> tuple[FileMetadata, pa.Table]: ...
 
@@ -184,7 +206,7 @@ def read_ngb(
     return_metadata: bool = False,
     run: Literal["sample", "correction", "corrected"] = "sample",
     baseline_file: str | Path | None = None,
-    dynamic_axis: str | None = None,
+    dynamic_axis: str = "time",
     limits: ParsingConfig | None = None,
 ) -> pa.Table | tuple[FileMetadata, pa.Table]:
     """
@@ -194,10 +216,10 @@ def read_ngb(
     a PyArrow table with embedded metadata. For direct metadata access, use return_metadata=True.
     When baseline_file is provided, baseline subtraction is performed automatically.
 
-    Both instrument families NETZSCH writes in this container are read the
+    Every instrument family NETZSCH writes in this container is read the
     same way: STA files (``.ngb-ss3`` sample, ``.ngb-bs3`` correction,
-    ``.ngb-ds3`` Sample + Correction; mass and DSC columns) and push-rod
-    dilatometer files (``.ngb-dla`` Sample + Correction, ``.ngb-cla``
+    ``.ngb-ds3`` Sample + Correction; mass and DSC columns), DSC files
+    (``.ngb-sd7``), TGA files (``.ngb-st9``) and push-rod dilatometer files (``.ngb-dla`` Sample + Correction, ``.ngb-cla``
     correction; ``length_change``, ``force`` and ``force_setpoint``
     columns).
 
@@ -218,8 +240,8 @@ def read_ngb(
     Parameters
     ----------
     path : str or Path
-        Path to the NGB file (.ngb-ss3, .ngb-bs3, .ngb-ds3, .ngb-dla,
-        .ngb-cla). Supports absolute and relative paths, as strings or Path
+        Path to the NGB file (.ngb-ss3, .ngb-bs3, .ngb-ds3, .ngb-sd7,
+        .ngb-st9, .ngb-dla, .ngb-cla). Supports absolute and relative paths, as strings or Path
         objects.
     return_metadata : bool, default False
         If False (default), return PyArrow table with embedded metadata.
@@ -238,15 +260,19 @@ def read_ngb(
         A ``.ngb-bs3`` / ``.ngb-cla`` contributes its (only) run; a
         ``.ngb-ds3`` / ``.ngb-dla`` — typically the sample file itself —
         contributes its embedded correction run. The baseline must have an
-        identical temperature program to the sample file. Dilatometer
-        corrections must have been measured blank (no reference sample).
-    dynamic_axis : str or None, default None
+        identical temperature program to the sample file, except that the
+        programmed starting temperatures may differ by up to 5 °C (logged as
+        a warning). Dilatometer corrections must have been measured blank (no
+        reference sample).
+    dynamic_axis : str, default "time"
         Axis to use for dynamic segment alignment in baseline subtraction.
-        Options: "time", "sample_temperature", "furnace_temperature". None
-        picks the axis that reproduces Proteus for the instrument: "time"
-        for dilatometer data (its maximum deviation from Proteus's
-        corrected dL/L0 is 3-10x smaller than with temperature alignment),
-        "sample_temperature" otherwise.
+        Options: "time", "sample_temperature", "furnace_temperature".
+        "time" is closest to Proteus's own corrected exports: by 3-10x for
+        dilatometer dL/L0, and for STA files a maximum mass
+        difference of about 0.004 % of the sample mass, against 0.4 % with
+        "sample_temperature" and 0.1 % with "furnace_temperature" (medians
+        over nine files). The axis used is recorded in the returned table's
+        schema metadata under the ``dynamic_axis`` key.
     limits : ParsingConfig or None, default None
         Resource limits (stream size, array size, table count) enforced while
         parsing. None uses the defaults, which leave orders of magnitude of
@@ -366,7 +392,7 @@ def read_ngb(
     BatchProcessor : Process multiple files efficiently
     """
     valid_axes = ["time", "sample_temperature", "furnace_temperature"]
-    if dynamic_axis is not None and dynamic_axis not in valid_axes:
+    if dynamic_axis not in valid_axes:
         raise ValueError(
             f"dynamic_axis must be one of {valid_axes}, got '{dynamic_axis}'"
         )
@@ -383,7 +409,9 @@ def read_ngb(
     if self_correct:
         baseline_file = path
 
-    metadata, data_df = _parse(path, limits, "sample" if self_correct else run)
+    metadata, data_df, segments = _parse(
+        path, limits, "sample" if self_correct else run
+    )
 
     # Add file hash to metadata
     file_hash = get_hash(path)
@@ -397,14 +425,17 @@ def read_ngb(
     # Handle baseline subtraction if requested
     expansion_restored = False
     if baseline_file is not None:
-        baseline_metadata, baseline_df = _parse_baseline(
+        baseline_metadata, baseline_df, baseline_segments = _parse_baseline(
             baseline_file, limits, require_embedded=self_correct
         )
-        axis = dynamic_axis or (
-            "time" if "length_change" in data_df.columns else "sample_temperature"
-        )
         data_df = BaselineSubtractor().process_baseline_subtraction(
-            data_df, baseline_df, metadata, baseline_metadata, axis
+            data_df,
+            baseline_df,
+            metadata,
+            baseline_metadata,
+            dynamic_axis,
+            sample_segments=segments,
+            baseline_segments=baseline_segments,
         )
         if "length_change" in data_df.columns:
             # Dilatometer: the blank correction removed the sample holder's
@@ -421,15 +452,17 @@ def read_ngb(
         # Attach file-level metadata to the Arrow schema; with
         # return_metadata=True it is handed back separately instead. The
         # "run" tag records which run the table holds — the file-level
-        # metadata alone cannot distinguish the exports.
-        data = set_metadata(
-            data,
-            tbl_meta={
-                "file_metadata": metadata,
-                "type": _instrument_family(metadata),
-                "run": run,
-            },
-        )
+        # metadata alone cannot distinguish the exports. "segments" are that
+        # run's program segments as row ranges (see get_segments).
+        table_metadata = {
+            "file_metadata": metadata,
+            "type": _instrument_family(metadata),
+            "run": run,
+            "segments": [asdict(segment) for segment in segments],
+        }
+        if baseline_file is not None:
+            table_metadata["dynamic_axis"] = dynamic_axis
+        data = set_metadata(data, tbl_meta=table_metadata)
 
     # Column metadata (units, processing history, source) is present on every
     # return path; baseline subtraction changes the meaning of the corrected

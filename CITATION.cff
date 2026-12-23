@@ -3,8 +3,8 @@ message: "If you use this software, please cite it using the metadata from this 
 title: "pyngb: Unofficial parser for NETZSCH STA and dilatometer NGB files"
 abstract: >-
   A high-performance, unofficial Python library for parsing NETZSCH NGB
-  instrument binary files from STA (Simultaneous Thermal Analysis)
-  instruments and push-rod dilatometers (DIL), with comprehensive metadata
+  instrument binary files from STA (Simultaneous Thermal Analysis), DSC and
+  TGA instruments and push-rod dilatometers (DIL), with comprehensive metadata
   extraction and analysis tools. Not affiliated with,
   endorsed by, or approved by NETZSCH-Gerätebau GmbH.
 type: software
@@ -13,8 +13,8 @@ authors:
     family-names: Bellamy
     email: gbellamy@umd.edu
     orcid: "https://orcid.org/0000-0001-8778-0991"
-version: 0.6.1
-date-released: 2026-10-20
+version: 0.7.0
+date-released: 2026-12-23
 license: MIT
 repository-code: "https://github.com/GraysonBellamy/pyngb"
 url: "https://pyngb.graysonbellamy.dev/"
@@ -24,6 +24,8 @@ keywords:
   - sta
   - simultaneous-thermal-analysis
   - thermal-analysis
+  - dsc
+  - tga
   - dilatometer
   - dilatometry
   - thermal-expansion

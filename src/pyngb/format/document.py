@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field as dataclass_field
+from dataclasses import dataclass, field as dataclass_field, replace
 from pathlib import Path
 from typing import NamedTuple
 
@@ -31,6 +31,7 @@ from ..config import ParsingConfig
 from ..exceptions import NGBResourceLimitError
 from .container import StreamData, open_ngb
 from .grammar import (
+    RECORD_ANCHOR,
     DType,
     FieldToken,
     Mode,
@@ -85,6 +86,11 @@ class Table:
     ``index`` is the table's ordinal within its stream — stream order is
     semantic (first-match-wins fields, occurrence-based classification, and
     channel segments all depend on it).
+
+    ``parent`` places the table in its section's tree. A file can hold more
+    than one measurement's metadata (an embedded correction, the method the
+    run was started from), and only the nesting says which one a table
+    belongs to: the order they are stored in varies between files.
     """
 
     stream_id: int
@@ -95,6 +101,7 @@ class Table:
     fields: dict[int, Field]  # insertion order == record order
     preamble: bool
     span: tuple[int, int]
+    parent: int | None  # index of the enclosing table; None at the top level
 
     def get(self, field_id: int) -> Field | None:
         return self.fields.get(field_id)
@@ -213,6 +220,7 @@ class _OpenTable:
     type_ref: int
     class_name: str | None
     start: int
+    parent: int | None
     fields: dict[int, Field] = dataclass_field(default_factory=dict)
     preamble: bool = False
     end: int = 0
@@ -222,6 +230,14 @@ def _field_of(token: FieldToken) -> Field:
     start, end, field_id, dtype, mode, raw, element_count = token
     value = decode_scalar(dtype, raw) if mode == Mode.SCALAR else None
     return Field(field_id, dtype, mode, value, element_count, raw, (start, end))
+
+
+def _child_count(raw: bytes, span: UnknownSpan) -> int | None:
+    """The number of direct children a prologue or preamble declares."""
+    at = span.end - 14
+    if at - 4 < span.start or not raw.startswith(RECORD_ANCHOR, at - 4):
+        return None
+    return int.from_bytes(raw[at : at + 2], "little")
 
 
 def assemble_stream(
@@ -234,6 +250,11 @@ def assemble_stream(
     orphans — field records before any table open — never occur in pristine
     files (every section opens with a prologue, then a class-definition table
     open) and are invisible to extraction.
+
+    Nesting comes from the child count each table declares: a table is
+    complete once that many records (fields or tables) have followed it. In
+    a section whose counts do not add up, i.e. one with missing records, no
+    parent can be trusted and all are None.
 
     Raises:
         NGBResourceLimitError: More than ``limits.max_tables_per_stream``
@@ -257,6 +278,7 @@ def assemble_stream(
                 fields=current.fields,
                 preamble=current.preamble,
                 span=(current.start, current.end),
+                parent=current.parent,
             )
         )
         if len(tables) > max_tables:
@@ -275,21 +297,36 @@ def assemble_stream(
     decode = decode_scalar
     scalar = Mode.SCALAR
     ref = DType.REF
+    null = DType.NULL
     for entry in stream.sections:
+        first_table = len(tables) + (current is not None)
+        # (table index, children still expected), outermost first.
+        nesting: list[list[int]] = [[-1, 0]]
         for item in tokenize(
             stream.raw, start=entry.offset, end=entry.end, limits=limits
         ):
             if isinstance(item, UnknownSpan):
                 spans.append(item)
-                if (
-                    item.kind == "preamble"
-                    and current is not None
-                    and not current.fields
-                ):
-                    current.preamble = True
+                kind = item.kind
+                if kind == "preamble" or kind == "prologue":
+                    nesting[-1][1] = _child_count(stream.raw, item) or 0
+                    if (
+                        kind == "preamble"
+                        and current is not None
+                        and not current.fields
+                    ):
+                        current.preamble = True
+                elif kind == "bare_record":
+                    nesting[-1][1] -= 1
                 continue
 
             start, end, field_id, dtype, mode, raw, element_count = item
+
+            # An id-0 NULL continues the value before it; it is no child.
+            if field_id or dtype is not null:
+                while nesting[-1][1] <= 0 and len(nesting) > 1:
+                    nesting.pop()
+                nesting[-1][1] -= 1
 
             if dtype is ref and mode is scalar:
                 type_ref = ref_type_ref(raw)
@@ -302,7 +339,9 @@ def assemble_stream(
                         class_name=ref_class_name(raw),
                         start=start,
                         end=end,
+                        parent=nesting[-1][0] if len(nesting) > 1 else None,
                     )
+                    nesting.append([len(tables), 0])
                     continue
 
             if current is None:
@@ -327,6 +366,16 @@ def assemble_stream(
                     field_id, dtype, mode, value, element_count, raw, (start, end)
                 )
             current.end = end
+        if any(expected != 0 for _, expected in nesting):
+            logger.debug(
+                f"stream_{stream.stream_id} section {entry.section_id}: table "
+                "child counts do not add up; nesting is unknown"
+            )
+            tables[first_table:] = [
+                replace(table, parent=None) for table in tables[first_table:]
+            ]
+            if current is not None:
+                current.parent = None
     if current is not None:
         close(current)
 

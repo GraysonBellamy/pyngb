@@ -39,6 +39,7 @@ Byte-level constants live in [`pyngb.format.grammar`][grammar] and
 (pinned by golden tests) wins.
 
 [grammar]: https://github.com/GraysonBellamy/pyngb/blob/main/src/pyngb/format/grammar.py
+[compact]: https://github.com/GraysonBellamy/pyngb/blob/main/src/pyngb/format/compact.py
 [container]: https://github.com/GraysonBellamy/pyngb/blob/main/src/pyngb/format/container.py
 [maps]: https://github.com/GraysonBellamy/pyngb/blob/main/src/pyngb/format/maps.py
 
@@ -59,8 +60,17 @@ file.ngb-ss3
 └── [Content_Types].xml
 ```
 
+Files from before the ZIP archives (seen on a DSC 204 F1, Proteus 5 era) are a
+single container on disk: the same header and
+[section directory](#stream-header-and-section-directory), holding every stream's main section.
+Their records use an older encoding with the same field ids, type refs and
+nesting: the `01 00 00 00` version markers and `02 00 00 80` table tags are
+absent, and strings have dtype `0x08` with a one-byte length and ANSI text.
+[`compact.py`][compact] rewrites it to the encoding described below.
+
 `.ngb-ss3` is a sample run; `.ngb-bs3` is a baseline (correction) run with the
-same structure. The dilatometer writes `.ngb-dla` (Sample + Correction, the
+same structure. `.ngb-sd7` (DSC 204 F1) and `.ngb-st9` (TG 209 F1) are sample
+runs with the channels those instruments have. The dilatometer writes `.ngb-dla` (Sample + Correction, the
 counterpart of `.ngb-ds3` below) and `.ngb-cla` (correction, the counterpart
 of `.ngb-bs3`); no stand-alone dilatometer sample extension was observed.
 `read_ngb` requires streams 1 and 2 and uses stream 3 when present;
@@ -80,8 +90,8 @@ identical across every file sharing that correction). In streams 2/3 each
 run carries the full channel-header + segment-value sequence; the run
 boundary is a channel header repeating a channel already seen, and
 `count_runs`/`build_dataframe(doc, run=...)` split there. Stream 1 likewise
-appends the correction's calibration-context block after a second section
-prologue; metadata extraction is bounded to the sample's blocks. Neither run
+nests the correction's whole metadata document in one table (see
+[Nesting](#nesting)); metadata extraction leaves it out. Neither run
 is subtracted from the other in the stored data — Proteus applies the
 correction at display time.
 
@@ -221,7 +231,7 @@ stream; the residue is exactly these enumerable forms (`SpanKind`):
 | Kind | Size | Count (all fixtures) | Meaning |
 |------|------|----------------------|---------|
 | `prologue` | 64 B | 66 (one per section) | section preamble, starts `02 00 00 80`; 6 observed variants differing in 2 bytes |
-| `preamble` | 47 B | 4,518 (one per table) | record variant with mode bytes `00 01`; not yet semantically decoded |
+| `preamble` | 47 B | 4,518 (one per table) | record variant with mode bytes `00 01`; its last u16 before the terminator is the table's child count (see [Nesting](#nesting)) |
 | `table_trailer` | 3 B | 20,557 | `00 03 00` sequence closing each table |
 | `bare_record` | 28 B | 66 (11 per fixture, both vintages) | i32 scalar record with **no** END_FIELD, directly after a table trailer; field ids `0x0FDE`/`0x1165` |
 | `malformed` | variable | 0 in healthy files | grammar violation; tokenizer resyncs to the next record anchor |
@@ -245,6 +255,26 @@ Fields are grouped into **tables**. A table opens with a REF record (dtype
   identifies the table's kind. Class-definition records for non-table
   classes have no type_ref.
 - After the open record comes one `preamble` span, then the field records.
+
+### Nesting
+
+Tables contain other tables. The `preamble` after an open record gives the
+number of direct children (`<n u16>` 14 bytes before its end), and the section
+`prologue` gives the same count for the top level. A child is a field record or
+a table; `NULL` records with field id 0 continue the value before them and
+aren't counted. The counts add up exactly in every section of every file
+checked, so a stream's tables form a tree (`Table.parent`).
+
+The top level of stream 1 describes the run itself. Two categories hold another
+measurement's whole metadata document:
+
+| Category | Contents |
+|----------|----------|
+| `0x1788` | the correction embedded in a Sample + Correction file |
+| `0x1CB6` | the Proteus method the run was started from |
+
+They can come before or after the run's own tables, so metadata extraction
+leaves them out by nesting, not by position.
 
 Two identity rules matter for extraction:
 
@@ -524,9 +554,9 @@ ever used on the channel, stale for MFCs the run did not use — and Proteus
 - **Sample length** — the initial length L0 in mm, field `0x0C9F` of the
   sample descriptor (type `0x2AFB`), the id next to the STA sample mass
   (→ `sample_length`). Blank corrections store 0.0 (rejected, like a zero
-  mass). A Sample + Correction file carries two descriptors in its main
-  document — the sample's, then the embedded correction's — and the second
-  one decides whether the correction was measured blank.
+  mass). A Sample + Correction file carries a second descriptor inside the
+  embedded correction, which decides whether the correction was measured
+  blank.
 - **Sample geometry** — the category-`0x1857` table (type `0x2BCF`): `0x111B`
   diameter (mm), `0x111D` cross-section (mm², exactly π·d²/4), `0x111E` =
   cross-section / (1000·L0) (derived, not extracted), `0x1120` a shape code
@@ -586,7 +616,9 @@ positions, drives assembly:
   disambiguated purely by type_ref). The low byte is unique across both
   streams in every fixture.
 - **Segment value tables** — type_ref `0x2B23`, categories `0x7530`,
-  `0x7531`, … (segment ordinals). Each carries **exactly one data array**:
+  `0x7531`, … (segment ordinals). The ordinals count the program's body stages
+  (stage_type 1), so the array lengths are the exact stage boundaries. In
+  every file checked, all channels of a run split at the same rows. Each carries **exactly one data array**:
   field `0x0F40` (f64) for f64 channels (time `8c`, mass `90`) or field
   `0x0F3D` (f32) for f32 channels (temperatures, DSC, flows). Segment arrays
   concatenate in stream order to form the channel.

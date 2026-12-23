@@ -50,6 +50,8 @@ FIXTURES = (
     "01_Messung_Probe_G_300_Grad_Ar.ngb-ds3",
     "02_Messung_Probe_E_300_Grad_Ar.ngb-ds3",
     "DF_FILED_STA_21O2_10K_220222_R1.ngb-ss3",
+    "DSC204_PA6_MB_2013.ngb-sd7",
+    "DSC204_PLA_FW_2022.ngb-sd7",
     "Douglas_Fir_STA_10K_250730_R13.ngb-ss3",
     "Douglas_Fir_STA_Baseline_10K_250730_R13.ngb-bs3",
     "Douglas_Fir_STA_Baseline_10K_250813_R15.ngb-bs3",

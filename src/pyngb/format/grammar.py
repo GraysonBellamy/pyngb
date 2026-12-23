@@ -35,8 +35,9 @@ non-record forms observed in real files are classified spans:
 
 - ``prologue``: the 64-byte section preamble (starts ``02 00 00 80``).
 - ``preamble``: a record variant with mode bytes ``00 01`` in the header
-  position (``18 fc ff ff 03 00 01 ...``), roughly one per table; not yet
-  semantically decoded.
+  position (``18 fc ff ff 03 00 01 ...``), one per table. It declares how
+  many children the table has, which :mod:`.document` turns into nesting;
+  the prologue does the same for the section's top level.
 - ``table_trailer``: the 3-byte ``00 03 00`` sequence closing each table.
 - ``bare_record``: a table trailer followed by a fixed-size scalar record
   that carries NO END_FIELD terminator (present in both vintages, 11 per

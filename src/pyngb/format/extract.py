@@ -22,7 +22,8 @@ from __future__ import annotations
 import logging
 import re
 import struct
-from collections.abc import Callable
+from collections.abc import Callable, Container
+from dataclasses import replace
 from datetime import datetime, timezone
 from itertools import islice
 
@@ -51,6 +52,8 @@ from .maps import (
     CRUCIBLE_MASS_FIELD,
     DEVICE_DEF_TYPE,
     DEVICE_ID_FIELD,
+    EMBEDDED_CORRECTION_CATEGORY,
+    EMBEDDED_METHOD_CATEGORY,
     DEVICE_KIND_FIELD,
     DEVICE_STATE_TYPE,
     EXPANSION_CURVE_FIELD,
@@ -111,11 +114,8 @@ logger.addHandler(logging.NullHandler())
 #: The metadata stream.
 _STREAM = 1
 
-#: Type ref of the section-prologue table (category 6005) that opens each
-#: block of stream 1. Single-measurement files carry exactly one — between
-#: the calibration-context block and the main metadata document. "Sample +
-#: Correction" .ngb-ds3 files append the correction measurement's
-#: calibration-context block after a second prologue.
+#: Type ref of the table (category 6005) that opens a measurement's settings.
+#: A run has exactly one; embedded corrections and methods have their own.
 _PROLOGUE_TYPE = 0x2AFD
 
 #: Scalar dtypes the legacy parser decoded to numbers; "last numeric field"
@@ -757,21 +757,17 @@ def extract_sample_geometry(doc: NGBDocument, metadata: FileMetadata) -> None:
 def embedded_correction_sample_length(doc: NGBDocument) -> float | None:
     """The initial sample length (mm) recorded for an embedded correction run.
 
-    "Sample + Correction" files describe both measurements in the main
-    metadata document: the sample's descriptor table first, then the
-    embedded correction's. File-level metadata reports the sample's; this
-    returns the correction's length field, or None when the document holds
-    no second descriptor. 0.0 means the correction was measured blank.
+    File-level metadata reports the sample's length; this returns the one in
+    the embedded correction's own descriptor, or None without an embedded
+    correction. 0.0 means the correction was measured blank.
     """
-    doc = _sample_metadata_view(doc)
-    descriptors = list(
-        doc.find(
-            _STREAM, type_ref=SAMPLE_TABLE_TYPE, with_fields=(SAMPLE_LENGTH_FIELD,)
-        )
-    )
-    if len(descriptors) < 2:
-        return None
-    return _numeric(descriptors[1].value(SAMPLE_LENGTH_FIELD))
+    embedded = _embedded_tables(doc, {EMBEDDED_CORRECTION_CATEGORY})
+    for table in doc.find(
+        _STREAM, type_ref=SAMPLE_TABLE_TYPE, with_fields=(SAMPLE_LENGTH_FIELD,)
+    ):
+        if table.index in embedded:
+            return _numeric(table.value(SAMPLE_LENGTH_FIELD))
+    return None
 
 
 # -- Instrument and measurement kind ---------------------------------------------------------
@@ -933,25 +929,45 @@ _EXTRACTORS: tuple[Callable[[NGBDocument, FileMetadata], None], ...] = (
 )
 
 
-def _sample_metadata_view(doc: NGBDocument) -> NGBDocument:
-    """Stream-1 view bounded to the sample measurement's metadata.
+def _embedded_tables(doc: NGBDocument, categories: Container[int]) -> set[int]:
+    """Indices of the stream-1 tables inside documents of ``categories``."""
+    found: set[int] = set()
+    for table in doc.tables_of(_STREAM):  # parents precede their children
+        if table.category in categories or table.parent in found:
+            found.add(table.index)
+    return found
 
-    ``.ngb-ds3`` files append the embedded correction measurement's
-    calibration-context block after a second stream-1 prologue. First-match
-    rules are naturally immune (the sample's tables come first), but
-    per-category scans — the calibration fixpoint families — would collect
-    tables from both measurements' calibrations. Dropping everything from
-    the second prologue on restores exactly the table population a
-    single-measurement file presents. Single-prologue files pass through
-    untouched.
+
+def _sample_metadata_view(doc: NGBDocument) -> NGBDocument:
+    """The document without the measurements embedded in its stream 1.
+
+    The top level of stream 1 describes the run itself. An embedded
+    correction ("Sample + Correction" files) and the method a run was
+    started from are complete measurement documents of their own, nested
+    one level down and stored before or after the run's tables. Leaving
+    them out means every extraction rule sees one measurement.
     """
-    tables = doc.tables_of(_STREAM)
-    prologues = [t.index for t in tables if t.type_ref == _PROLOGUE_TYPE]
-    if len(prologues) < 2:
+    embedded = _embedded_tables(
+        doc, {EMBEDDED_CORRECTION_CATEGORY, EMBEDDED_METHOD_CATEGORY}
+    )
+    if not embedded:
         return doc
+    kept = [t for t in doc.tables_of(_STREAM) if t.index not in embedded]
+    # Rules address neighbors by index, so the view is renumbered.
+    position = {table.index: i for i, table in enumerate(kept)}
     return NGBDocument(
         streams=doc.streams,
-        tables={**doc.tables, _STREAM: tables[: prologues[1]]},
+        tables={
+            **doc.tables,
+            _STREAM: tuple(
+                replace(
+                    table,
+                    index=i,
+                    parent=None if table.parent is None else position[table.parent],
+                )
+                for i, table in enumerate(kept)
+            ),
+        },
         spans=doc.spans,
         orphans=doc.orphans,
     )
@@ -961,8 +977,8 @@ def build_metadata(doc: NGBDocument) -> FileMetadata:
     """Extract all file metadata from a parsed document (stream 1 only).
 
     Metadata is file-level and describes the sample measurement: on "Sample
-    + Correction" files the embedded correction's calibration block is
-    excluded (see :func:`_sample_metadata_view`); the correction itself is
+    + Correction" files and runs started from a method, the embedded
+    documents are excluded (see :func:`_sample_metadata_view`); the correction itself is
     identified by the ``correction_file_path`` key.
 
     Never raises for missing or malformed metadata: every FileMetadata field

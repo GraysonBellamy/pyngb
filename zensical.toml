@@ -1,6 +1,6 @@
 [project]
-site_name = "pyngb - NETZSCH STA and Dilatometer File Parser"
-site_description = "Python library for parsing and analyzing NETZSCH NGB files from STA (Simultaneous Thermal Analysis) instruments and push-rod dilatometers"
+site_name = "pyngb - NETZSCH NGB File Parser"
+site_description = "Python library for parsing and analyzing NETZSCH NGB files from STA (Simultaneous Thermal Analysis), DSC and TGA instruments and push-rod dilatometers"
 site_author = "Grayson Bellamy"
 site_url = "https://pyngb.graysonbellamy.dev/"
 
@@ -10,6 +10,8 @@ edit_uri = "edit/main/docs/"
 
 nav = [
   { "Home" = "index.md" },
+  { "NGB to CSV Converter" = "ngb-to-csv.md" },
+  { "Open NGB Files" = "open-ngb-files.md" },
   { "Getting Started" = "getting-started.md" },
   { "User Guide" = "user-guide.md" },
   { "API Reference" = "api-reference.md" },
@@ -21,8 +23,8 @@ nav = [
   { "Contributing" = "contributing.md" },
 ]
 
-extra_css = ["stylesheets/extra.css"]
-extra_javascript = ["javascripts/extra.js"]
+extra_css = ["stylesheets/extra.css", "stylesheets/converter.css"]
+extra_javascript = ["javascripts/extra.js", "converter/app.js"]
 
 copyright = """
 Copyright &copy; 2024-2025 Grayson Bellamy -

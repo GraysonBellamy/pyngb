@@ -1,0 +1,181 @@
+/* In-browser NGB converter (docs/ngb-to-csv.md) */
+#ngb-converter {
+  --ngb-line: #257de0;
+  --ngb-1: #257de0;
+  --ngb-2: #f47230;
+  --ngb-3: #00b894;
+  --ngb-4: #f2a600;
+  --ngb-5: #ee7fac;
+  --ngb-6: #008a17;
+  --ngb-7: #6a4ce2;
+  --ngb-8: #ec4647;
+  --ngb-other: var(--md-default-fg-color--light);
+  --ngb-rule: var(--md-default-fg-color--lightest);
+  margin: 1.5rem 0;
+}
+[data-md-color-scheme="slate"] #ngb-converter {
+  --ngb-line: #338ced;
+  --ngb-1: #338ced;
+  --ngb-2: #e76624;
+  --ngb-3: #00a888;
+  --ngb-4: #d28e05;
+  --ngb-5: #e24d8b;
+  --ngb-6: #0aac23;
+  --ngb-7: #9887ef;
+  --ngb-8: #eb6263;
+}
+
+/* The theme gives buttons a display value, which would override "hidden". */
+#ngb-converter [hidden] { display: none; }
+
+.ngb-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.ngb-drop {
+  display: block;
+  padding: 2rem 1rem;
+  text-align: center;
+  cursor: pointer;
+  border: 2px dashed var(--md-default-fg-color--lighter);
+  border-radius: 8px;
+}
+.ngb-drop small { display: block; margin-top: .4rem; color: var(--md-default-fg-color--light); }
+.ngb-drop:hover, .ngb-drop.over, .ngb-hidden:focus-visible + .ngb-drop {
+  border-color: var(--ngb-line);
+  background: var(--md-code-bg-color);
+}
+.ngb-options, .ngb-axes { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem 1.2rem; margin: 1rem 0; }
+.ngb-field > span { display: block; font-size: .65rem; color: var(--md-default-fg-color--light); }
+.ngb-field > span a {
+  display: inline-block;
+  width: 1.3em;
+  margin-left: .35em;
+  line-height: 1.2em;
+  text-align: center;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: 50%;
+}
+.ngb-field button, .ngb-head button, .ngb-status button {
+  flex: none;
+  margin-left: .4rem;
+  font-size: .65rem;
+  color: var(--md-typeset-a-color);
+  cursor: pointer;
+}
+.ngb-field button:hover, .ngb-field button:focus-visible,
+.ngb-head button:hover, .ngb-head button:focus-visible,
+.ngb-status button:hover, .ngb-status button:focus-visible { text-decoration: underline; }
+#ngb-converter select, .ngb-options input {
+  max-width: 100%;
+  padding: .3rem .4rem;
+  font: inherit;
+  font-size: .7rem;
+  color: var(--md-default-fg-color);
+  background: var(--md-default-bg-color);
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: 4px;
+}
+#ngb-converter select:disabled { opacity: .5; }
+.ngb-options + .ngb-options { margin-top: -.2rem; }
+.ngb-status, .ngb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.ngb-status { min-height: 1.6em; margin: .8rem 0; scroll-margin-top: 5rem; }
+.md-typeset .ngb-status p { margin: 0; }
+#ngb-converter .busy::before {
+  content: "";
+  display: inline-block;
+  width: .7em;
+  height: .7em;
+  margin-right: .5em;
+  border: 2px solid var(--ngb-line);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ngb-spin 1s linear infinite;
+}
+@keyframes ngb-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { #ngb-converter .busy::before { animation: none; } }
+
+.ngb-card { margin: 1.2rem 0; padding: 1rem; border: 1px solid var(--ngb-rule); border-radius: 8px; }
+.md-typeset .ngb-card h2 { margin: 0; font-size: 1.25em; font-weight: 400; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.md-typeset .ngb-card .ngb-data { margin: 0; font-size: .7rem; color: var(--md-default-fg-color--light); }
+.md-typeset .ngb-card dl { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; margin: 1rem 0; }
+.md-typeset .ngb-card dt { font-size: .65rem; color: var(--md-default-fg-color--light); }
+.md-typeset .ngb-card dd { margin: 0; }
+.ngb-large {
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  background: var(--md-default-bg-color);
+  border: 0;
+}
+.ngb-large .ngb-card { margin: 0; padding: .8rem 1.2rem; border: 0; }
+html:has(.ngb-large[open]) { overflow: hidden; }
+/* The page has no side panel, so its help text would get very long lines. */
+#ngb-converter ~ :is(p, ul, ol) { max-width: 46rem; }
+.ngb-hint, .ngb-warning, .ngb-error { padding: .5rem .7rem; border-radius: 4px; background: var(--md-code-bg-color); }
+.ngb-warning, .ngb-error { border-left: 4px solid var(--pyngb-warning); }
+.ngb-error { border-left-color: #d32f2f; }
+.ngb-segments { margin: 1rem 0; padding: .5rem .8rem .6rem; border: 1px solid var(--ngb-rule); border-radius: 4px; }
+.ngb-segments legend { padding: 0 .3rem; font-size: .65rem; color: var(--md-default-fg-color--light); }
+.ngb-quick { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .4rem; }
+.ngb-quick button, .ngb-head .ngb-expand {
+  padding: .1rem .6rem;
+  font-size: .65rem;
+  color: var(--md-default-fg-color);
+  cursor: pointer;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: 1rem;
+}
+.ngb-quick button:hover, .ngb-quick button:focus-visible, .ngb-head .ngb-expand:hover { border-color: var(--ngb-line); background: var(--md-code-bg-color); }
+.ngb-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: .1rem 1rem;
+  max-height: 11rem;
+  overflow-y: auto;
+  font-size: .7rem;
+}
+.ngb-list label { display: flex; align-items: center; gap: .4rem; cursor: pointer; }
+.ngb-list input { margin: 0; accent-color: var(--ngb-line); }
+.ngb-list span { min-width: 0; overflow-wrap: anywhere; }
+.ngb-list em { font-style: normal; color: var(--md-default-fg-color--light); }
+.ngb-list label:has(:disabled) { opacity: .5; cursor: default; }
+.ngb-list i { flex: none; width: .9rem; height: 3px; border-radius: 2px; }
+.md-typeset .ngb-segments p:empty { display: none; }
+.md-typeset .ngb-segments p { margin: .4rem 0 0; font-size: .65rem; color: var(--md-default-fg-color--light); }
+.ngb-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ngb-joined { display: inline-flex; }
+.md-typeset .ngb-joined .md-button { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+#ngb-converter .ngb-decimals { border-left: 0; border-radius: 0 1rem 1rem 0; }
+.md-typeset .ngb-buttons .md-button { padding: .35em 1.2em; }
+/* The theme's lighter green leaves white text hard to read. */
+.md-typeset .ngb-buttons .md-button:not(:hover, :focus) { background: var(--pyngb-primary); border-color: var(--pyngb-primary); }
+#ngb-converter .md-button:disabled { opacity: .5; cursor: progress; }
+
+.ngb-plot { position: relative; min-height: 1.6em; }
+.ngb-plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ngb-plot text { font-size: .6rem; fill: var(--md-default-fg-color--light); }
+.ngb-plot .grid { stroke: var(--ngb-rule); stroke-width: 1; }
+.ngb-plot .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ngb-plot .cross { stroke: var(--md-default-fg-color--lighter); stroke-width: 1; }
+.ngb-plot .dot { stroke: var(--md-default-bg-color); stroke-width: 2; }
+.ngb-tip {
+  position: absolute;
+  z-index: 1;
+  padding: .3rem .5rem;
+  font-size: .65rem;
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--md-default-fg-color);
+  background: var(--md-default-bg-color);
+  border: 1px solid var(--ngb-rule);
+  border-radius: 4px;
+  box-shadow: var(--md-shadow-z1);
+  transform: translate(12px, -50%);
+}
+.ngb-tip.flip { transform: translate(calc(-100% - 12px), -50%); }
+.ngb-tip strong, .ngb-tip span { display: block; }
+.ngb-tip span { color: var(--md-default-fg-color--light); }
+.ngb-scroll { overflow-x: auto; }
+.ngb-scroll td { font-variant-numeric: tabular-nums; }

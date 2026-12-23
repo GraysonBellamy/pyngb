@@ -5,8 +5,10 @@ from typing import Any
 
 import numpy as np
 import pytest
+from scipy.signal import savgol_filter
 
 from pyngb.analysis import dtg, dtg_custom
+from pyngb.analysis.dtg import _savgol
 
 
 class TestDTG:
@@ -265,6 +267,22 @@ class TestDegenerateInput:
 
         with pytest.raises(ValueError, match="time contains 1 non-finite"):
             dtg(time, mass)
+
+
+@pytest.mark.parametrize("length", [7, 26, 51, 500])
+@pytest.mark.parametrize(
+    ("window", "polyorder"), [(1, 0), (3, 1), (7, 1), (25, 2), (51, 3)]
+)
+def test_smoothing_matches_scipy(length: int, window: int, polyorder: int) -> None:
+    if window > length:
+        pytest.skip("window longer than the data")
+    values = np.random.default_rng(0).normal(size=length).cumsum() + 10
+    np.testing.assert_allclose(
+        _savgol(values, window, polyorder),
+        savgol_filter(values, window, polyorder),
+        rtol=0,
+        atol=1e-9,
+    )
 
 
 class TestIntegration:

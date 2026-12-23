@@ -15,10 +15,12 @@ from pyngb.config import ParsingConfig
 from pyngb.exceptions import NGBResourceLimitError
 from pyngb.format import DType, load_document
 from support.ngb_builder import (
+    build_nested_table,
     build_scalar,
     build_section,
     build_stream,
     build_table,
+    build_tree,
     minimal_ngb,
     write_ngb,
 )
@@ -141,6 +143,48 @@ class TestAssembly:
         assert doc.defects(1)[0].kind == "malformed"
         # The table before the garbage still assembled.
         assert doc.tables_of(1)[0].value(0x0834) == 7
+
+
+class TestNesting:
+    FIELD = build_scalar(0x083F, DType.I32, 1)
+
+    def parents(self, path: Path, body: bytes) -> list[tuple[int, int | None]]:
+        doc = load_document(write_ngb(path, {1: build_stream(1, body=body)}))
+        return [(t.category, t.parent) for t in doc.tables_of(1)]
+
+    def test_child_counts_place_each_table(self, tmp_path: Path) -> None:
+        inner = build_nested_table(0x20, [self.FIELD])
+        outer = build_nested_table(0x10, [self.FIELD, inner, inner])
+        after = build_nested_table(0x30, [])
+        assert self.parents(tmp_path / "n.ngb-ss3", build_tree([outer, after])) == [
+            (0x10, None),
+            (0x20, 0),
+            (0x20, 0),
+            (0x30, None),
+        ]
+
+    def test_null_continuation_is_not_a_child(self, tmp_path: Path) -> None:
+        null = build_scalar(0, DType.NULL, b"")
+        table = build_nested_table(0x10, [self.FIELD])
+        body = build_tree([table + null, build_nested_table(0x30, [])])
+        assert self.parents(tmp_path / "n.ngb-ss3", body) == [
+            (0x10, None),
+            (0x30, None),
+        ]
+
+    def test_missing_record_makes_nesting_unknown(self, tmp_path: Path) -> None:
+        """A lost record would silently re-parent everything after it."""
+        whole = build_nested_table(0x10, [self.FIELD, build_nested_table(0x20, [])])
+        damaged = whole.replace(self.FIELD, b"")
+        body = build_tree([damaged, build_nested_table(0x30, [self.FIELD])])
+        assert {p for _, p in self.parents(tmp_path / "n.ngb-ss3", body)} == {None}
+
+    @pytest.mark.parametrize("fixture", ALL_FIXTURES, ids=lambda p: p.name)
+    def test_every_fixture_stream_nests(self, fixture: Path) -> None:
+        doc = load_document(fixture)
+        for tables in doc.tables.values():
+            assert any(t.parent is not None for t in tables)
+            assert all(t.parent is None or t.parent < t.index for t in tables)
 
 
 class TestQueryHelpers:

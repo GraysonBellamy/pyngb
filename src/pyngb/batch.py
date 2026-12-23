@@ -50,11 +50,17 @@ logger = logging.getLogger(__name__)
 logger.addHandler(logging.NullHandler())
 
 #: Default directory patterns: every file type whose primary content is a
-#: sample measurement — STA sample and Sample + Correction files and the
+#: sample measurement — STA, DSC and TGA sample files, and the STA's and
 #: dilatometer's Sample + Correction files (read_ngb returns the sample run
-#: of the latter two). Correction-only files (.ngb-bs3, .ngb-cla) are left
+#: of these two). Correction-only files (.ngb-bs3, .ngb-cla) are left
 #: out.
-DEFAULT_PATTERNS: tuple[str, ...] = ("*.ngb-ss3", "*.ngb-ds3", "*.ngb-dla")
+DEFAULT_PATTERNS: tuple[str, ...] = (
+    "*.ngb-ss3",
+    "*.ngb-ds3",
+    "*.ngb-sd7",
+    "*.ngb-st9",
+    "*.ngb-dla",
+)
 
 
 def _matching_files(directory: Path, pattern: str | Sequence[str]) -> list[Path]:
@@ -199,8 +205,8 @@ class BatchProcessor:
 
         Args:
             directory: Directory containing NGB files
-            pattern: File pattern to match, or several (default: sample
-                measurements — "*.ngb-ss3", "*.ngb-ds3" and "*.ngb-dla")
+            pattern: File pattern to match, or several (default:
+                :data:`DEFAULT_PATTERNS`, every type of sample measurement)
             output_format: Output format ("parquet", "csv", "both")
             output_dir: Output directory (default: same as input)
             skip_errors: Whether to continue processing if individual files fail
@@ -416,8 +422,8 @@ class NGBDataset:
 
         Args:
             directory: Directory containing NGB files
-            pattern: File pattern to match, or several (default: sample
-                measurements — "*.ngb-ss3", "*.ngb-ds3" and "*.ngb-dla")
+            pattern: File pattern to match, or several (default:
+                :data:`DEFAULT_PATTERNS`, every type of sample measurement)
 
         Returns:
             NGBDataset instance
@@ -624,8 +630,8 @@ def process_directory(
 
     Args:
         directory: Directory containing NGB files
-        pattern: File pattern to match, or several (default: sample
-            measurements — "*.ngb-ss3", "*.ngb-ds3" and "*.ngb-dla")
+        pattern: File pattern to match, or several (default:
+            :data:`DEFAULT_PATTERNS`, every type of sample measurement)
         output_format: Output format ("parquet", "csv", "both")
         max_workers: Maximum parallel processes
 

@@ -1,11 +1,13 @@
-# pyNGB - NETZSCH STA and Dilatometer File Parser
+# pyNGB - NETZSCH NGB File Parser
 
 [![PyPI version](https://badge.fury.io/py/pyngb.svg)](https://badge.fury.io/py/pyngb)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Tests](https://github.com/GraysonBellamy/pyngb/workflows/Tests/badge.svg)](https://github.com/GraysonBellamy/pyngb/actions)
 
-A high-performance Python library for parsing NETZSCH NGB files from STA (Simultaneous Thermal Analysis) instruments and push-rod dilatometers (DIL), with comprehensive metadata extraction and analysis tools.
+A high-performance Python library for parsing NETZSCH NGB files from STA (Simultaneous Thermal Analysis), DSC and TGA instruments and push-rod dilatometers (DIL), with comprehensive metadata extraction and analysis tools.
+
+**[Documentation](https://pyngb.graysonbellamy.dev/)** | **[Convert NGB files to CSV or Excel in your browser](https://pyngb.graysonbellamy.dev/ngb-to-csv/)** (nothing to install, no upload)
 
 **⚠️ Disclaimer**: This package is not affiliated with NETZSCH-Gerätebau GmbH. NETZSCH is a trademark of NETZSCH-Gerätebau GmbH.
 
@@ -15,6 +17,7 @@ A high-performance Python library for parsing NETZSCH NGB files from STA (Simult
 - **Complete Metadata**: Extract instrument settings, sample info, and experimental conditions
 - **Baseline Correction**: Automatic baseline subtraction with validation, including the correction run embedded in Sample + Correction (`.ngb-ds3`, `.ngb-dla`) files
 - **Dilatometry**: Dilatometer files (`.ngb-dla`, `.ngb-cla`) with the corrected length change and dL/L0 that Proteus displays
+- **DSC and TGA**: DSC 204 F1 (`.ngb-sd7`) and TG 209 F1 (`.ngb-st9`) files, including DSC files from before NGB files became ZIP archives
 - **DTG Analysis**: Derivative thermogravimetry calculation with smoothing options
 - **Batch Processing**: Parallel processing of multiple files
 - **Data Export**: Convert data to Parquet or CSV; export metadata to JSON

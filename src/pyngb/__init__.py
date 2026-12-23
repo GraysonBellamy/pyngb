@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 """
-pyngb: A Python library for parsing NETZSCH NGB files (STA and DIL).
+pyngb: A Python library for parsing NETZSCH NGB files (STA, DSC, TGA and DIL).
 """
 
 from importlib.metadata import PackageNotFoundError, version
@@ -22,9 +22,10 @@ from .api.metadata import (
     set_column_units,
     mark_baseline_corrected,
     get_column_baseline_status,
+    get_segments,
     inspect_column_metadata,
 )
-from .baseline import BaselineSubtractor, apply_expansion_standard
+from .baseline import BaselineSubtractor, Segment, apply_expansion_standard
 from .batch import (
     BatchProcessor,
     BatchResult,
@@ -80,6 +81,7 @@ __all__ = [
     "NGBStreamNotFoundError",
     "ParsingConfig",
     "QualityChecker",
+    "Segment",
     "SensitivityCalibration",
     "SensitivityFixpoint",
     "Table",
@@ -98,6 +100,7 @@ __all__ = [
     "get_column_baseline_status",
     # Metadata functions
     "get_column_units",
+    "get_segments",
     "inspect_column_metadata",
     "load_document",
     "mark_baseline_corrected",

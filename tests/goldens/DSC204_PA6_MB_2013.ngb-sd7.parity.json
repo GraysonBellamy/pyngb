@@ -1,0 +1,314 @@
+{
+  "column_dtypes": {
+    "cooling_power": "double",
+    "dsc_signal": "double",
+    "furnace_power": "double",
+    "furnace_temperature": "double",
+    "protective_flow": "double",
+    "purge_flow_1": "double",
+    "purge_flow_2": "double",
+    "sample_temperature": "double",
+    "time": "double"
+  },
+  "column_sha256": {
+    "cooling_power": "dd3c1bf65a93da7aa8ed98fbcee097bd1046052180f713a8261c40fe210ebcd3",
+    "dsc_signal": "b8343eaa0390467fad09fe551c3ee6c58de2580a3f8fecf727a2aecf3309db38",
+    "furnace_power": "248d20c881e7231de2e51492ba0ae149409ad0f951e11ca36deeb489f830d7db",
+    "furnace_temperature": "14ac23f141b593e09064fe928e755ccb8307618b2ebe2aa130eea37c7aaa3498",
+    "protective_flow": "59a521f15afa590bc985568068b376398f3b17045c184552b5b2e0cb76bf4f27",
+    "purge_flow_1": "236c099aeb676bda5bae3c9834ce79ca4fcb867a3756d0ec1ce089dbe6b390ee",
+    "purge_flow_2": "2103a0cd8d12534f2f9156838caf917f686b288c053a8a183030411b9c936156",
+    "sample_temperature": "091f23742646f2001da040b3595fb1cf87ef96d32a19ae79fb4f92bcc25d534c",
+    "time": "aa3818960a9add6267990ac93ec3a960d55f049eba2a3d9b74e6d8f3f4d20ca8"
+  },
+  "column_stats": {
+    "cooling_power": {
+      "first": 69.5250015258789,
+      "last": 0.0,
+      "max": 93.37899780273438,
+      "min": 0.0,
+      "null_count": 0
+    },
+    "dsc_signal": {
+      "first": -0.06590180099010468,
+      "last": 12.452157974243164,
+      "max": 29.639671325683594,
+      "min": -23.3403263092041,
+      "null_count": 0
+    },
+    "furnace_power": {
+      "first": 10.461000442504883,
+      "last": 12.484999656677246,
+      "max": 13.579999923706055,
+      "min": 0.6499999761581421,
+      "null_count": 0
+    },
+    "furnace_temperature": {
+      "first": 20.885000228881836,
+      "last": 293.1400146484375,
+      "max": 293.8489990234375,
+      "min": -0.6159999966621399,
+      "null_count": 0
+    },
+    "protective_flow": {
+      "first": 50.0,
+      "last": 50.0,
+      "max": 50.0,
+      "min": 50.0,
+      "null_count": 0
+    },
+    "purge_flow_1": {
+      "first": 0.0,
+      "last": 0.0,
+      "max": 0.0,
+      "min": 0.0,
+      "null_count": 0
+    },
+    "purge_flow_2": {
+      "first": 20.0,
+      "last": 20.0,
+      "max": 20.0,
+      "min": 20.0,
+      "null_count": 0
+    },
+    "sample_temperature": {
+      "first": 19.628999710083008,
+      "last": 289.9779968261719,
+      "max": 291.3080139160156,
+      "min": -1.562999963760376,
+      "null_count": 0
+    },
+    "time": {
+      "first": 0.0,
+      "last": 5641.599884033203,
+      "max": 5641.599884033203,
+      "min": 0.0,
+      "null_count": 0
+    }
+  },
+  "columns": [
+    "time",
+    "sample_temperature",
+    "dsc_signal",
+    "purge_flow_1",
+    "purge_flow_2",
+    "protective_flow",
+    "furnace_temperature",
+    "cooling_power",
+    "furnace_power"
+  ],
+  "fixture": "DSC204_PA6_MB_2013.ngb-sd7",
+  "fixture_blake2b": "f0d358e35e02c018b6f97d852f88939963244e79c3dcc27bee2e359fb4a5b840d13056ead10edb7360d94c2ed2d3359146bc5d7a9eecdc1f1efb63ca1f815627",
+  "metadata": {
+    "application_version": "Version 5.2.1   (14.09.2011)",
+    "calibration_constants": {
+      "p0": 156.60000610351562,
+      "p1": 569.5634765625,
+      "p2": 3.1829822063446045,
+      "p3": -0.7562161684036255,
+      "p4": 1.2187566757202148,
+      "p5": 0.0
+    },
+    "carrier_type": "DSC 204F1 t-sensor",
+    "crucible_mass": 0.0,
+    "crucible_type": "Pan Al, pierced lid",
+    "date_performed": "2013-05-03T09:37:30+00:00",
+    "dsc_range": 5000.0,
+    "file_hash": {
+      "file": "DSC204_PA6_MB_2013.ngb-sd7",
+      "hash": "f0d358e35e02c018b6f97d852f88939963244e79c3dcc27bee2e359fb4a5b840d13056ead10edb7360d94c2ed2d3359146bc5d7a9eecdc1f1efb63ca1f815627",
+      "method": "BLAKE2b"
+    },
+    "furnace_tn": 4.0,
+    "furnace_tv": 4.0,
+    "furnace_type": "Standard DSC 204F1",
+    "furnace_xp": 4.0,
+    "instrument": "240-12-0050-L",
+    "lab": "T06",
+    "licensed_to": "Leibniz-Institut für Polymerforschung Dresden e.V.\nHohe Straße 6\nD-01069 Dresden",
+    "measurement_type": "sample",
+    "operator": "operator@x.org",
+    "project": "Masterarbeit",
+    "protective_mfc_flow": 50.0,
+    "protective_mfc_gas": "NITROGEN",
+    "protective_mfc_gas_formula": "N2",
+    "protective_mfc_range": 250.0,
+    "purge_1_mfc_flow": 0.0,
+    "purge_1_mfc_gas": "OXYGEN",
+    "purge_1_mfc_gas_formula": "O2",
+    "purge_1_mfc_range": 254.00001525878906,
+    "purge_2_mfc_flow": 20.0,
+    "purge_2_mfc_gas": "NITROGEN",
+    "purge_2_mfc_gas_formula": "N2",
+    "purge_2_mfc_range": 250.0,
+    "reference_crucible_mass": 0.0,
+    "reference_mass": 0.0,
+    "sample_id": "Pa6 MB",
+    "sample_mass": 11.204,
+    "sample_name": "Pa6 MB",
+    "sample_tn": 4.0,
+    "sample_tv": 4.0,
+    "sample_xp": 4.0,
+    "sensitivity_calibration": {
+      "comment": "240-12-0050-L",
+      "crucible_type": "Pan Al, pierced lid",
+      "date_measured": "2010-09-02T14:16:17+00:00",
+      "gas": "NITROGEN",
+      "heating_rate": 10.0,
+      "record_path": "C:\\NETZSCH\\Proteus\\cal5\\240-12-0050-L.ngb-ed7"
+    },
+    "temperature_calibration": {
+      "coefficients": [
+        -932.9860229492188,
+        669.3861694335938,
+        -898.054443359375
+      ],
+      "comment": "240-12-0050-L",
+      "crucible_type": "Pan Al, pierced lid",
+      "date_measured": "2010-09-02T14:13:58+00:00",
+      "fixpoints": [
+        {
+          "actual_c": -38.79999923706055,
+          "corrected_c": -38.79737091064453,
+          "measured_c": -37.599998474121094,
+          "name": "Hg",
+          "weight": 5.0
+        },
+        {
+          "actual_c": 156.60000610351562,
+          "corrected_c": 156.59539794921875,
+          "measured_c": 156.6999969482422,
+          "name": "In",
+          "weight": 10.0
+        },
+        {
+          "actual_c": 231.89999389648438,
+          "corrected_c": 231.83590698242188,
+          "measured_c": 231.6999969482422,
+          "name": "Sn",
+          "weight": 1.0
+        },
+        {
+          "actual_c": 271.3999938964844,
+          "corrected_c": 271.5220031738281,
+          "measured_c": 271.29998779296875,
+          "name": "Bi",
+          "weight": 1.0
+        },
+        {
+          "actual_c": 419.5,
+          "corrected_c": 419.4949951171875,
+          "measured_c": 419.20001220703125,
+          "name": "Zn",
+          "weight": 5.0
+        }
+      ],
+      "gas": "NITROGEN",
+      "heating_rate": 10.0,
+      "record_path": "C:\\NETZSCH\\Proteus\\cal5\\240-12-0050-L.ngb-td7"
+    },
+    "temperature_program": {
+      "stage_0": {
+        "acquisition_rate": 0.0,
+        "heating_rate": 20.0,
+        "protective_mfc_flow": 50.0,
+        "purge_1_mfc_flow": 0.0,
+        "purge_2_mfc_flow": 20.0,
+        "stage_type": 8,
+        "temperature": 20.0,
+        "time": 0.0
+      },
+      "stage_1": {
+        "acquisition_rate": 0.0,
+        "heating_rate": 0.0,
+        "protective_mfc_flow": 50.0,
+        "purge_1_mfc_flow": 0.0,
+        "purge_2_mfc_flow": 20.0,
+        "stage_type": 9,
+        "temperature": 20.0,
+        "time": 7200.0
+      },
+      "stage_2": {
+        "acquisition_rate": 600.0,
+        "heating_rate": 10.0,
+        "protective_mfc_flow": 50.0,
+        "purge_1_mfc_flow": 0.0,
+        "purge_2_mfc_flow": 20.0,
+        "stage_type": 1,
+        "temperature": 0.0,
+        "time": 120.0
+      },
+      "stage_3": {
+        "acquisition_rate": 150.0,
+        "heating_rate": 0.0,
+        "protective_mfc_flow": 50.0,
+        "purge_1_mfc_flow": 0.0,
+        "purge_2_mfc_flow": 20.0,
+        "stage_type": 1,
+        "temperature": 0.0,
+        "time": 120.0
+      },
+      "stage_4": {
+        "acquisition_rate": 600.0,
+        "heating_rate": 10.0,
+        "protective_mfc_flow": 50.0,
+        "purge_1_mfc_flow": 0.0,
+        "purge_2_mfc_flow": 20.0,
+        "stage_type": 1,
+        "temperature": 290.0,
+        "time": 1740.0
+      },
+      "stage_5": {
+        "acquisition_rate": 300.0,
+        "heating_rate": 0.0,
+        "protective_mfc_flow": 50.0,
+        "purge_1_mfc_flow": 0.0,
+        "purge_2_mfc_flow": 20.0,
+        "stage_type": 1,
+        "temperature": 290.0,
+        "time": 60.0
+      },
+      "stage_6": {
+        "acquisition_rate": 600.0,
+        "heating_rate": 10.0,
+        "protective_mfc_flow": 50.0,
+        "purge_1_mfc_flow": 0.0,
+        "purge_2_mfc_flow": 20.0,
+        "stage_type": 1,
+        "temperature": 0.0,
+        "time": 1740.0
+      },
+      "stage_7": {
+        "acquisition_rate": 150.0,
+        "heating_rate": 0.0,
+        "protective_mfc_flow": 50.0,
+        "purge_1_mfc_flow": 0.0,
+        "purge_2_mfc_flow": 20.0,
+        "stage_type": 1,
+        "temperature": 0.0,
+        "time": 120.0
+      },
+      "stage_8": {
+        "acquisition_rate": 600.0,
+        "heating_rate": 10.0,
+        "protective_mfc_flow": 50.0,
+        "purge_1_mfc_flow": 0.0,
+        "purge_2_mfc_flow": 20.0,
+        "stage_type": 1,
+        "temperature": 290.0,
+        "time": 1740.0
+      },
+      "stage_9": {
+        "acquisition_rate": 0.0,
+        "heating_rate": 0.0,
+        "protective_mfc_flow": 0.0,
+        "purge_1_mfc_flow": 0.0,
+        "purge_2_mfc_flow": 0.0,
+        "stage_type": 2,
+        "temperature": 300.0,
+        "time": 0.0
+      }
+    }
+  },
+  "num_rows": 54314
+}

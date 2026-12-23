@@ -3,7 +3,6 @@
 import numpy as np
 import polars as pl
 import pyarrow as pa
-from scipy.signal import find_peaks
 
 from ..constants import FileMetadata
 from .checker import QualityChecker
@@ -138,6 +137,9 @@ def _significant_extrema(x: np.ndarray) -> tuple[int, int]:
         # Perfectly flat trace (or >50 % identical values): nothing can be
         # significant relative to it.
         return 0, 0
+
+    # Imported here because nothing else needs SciPy, which is slow to load.
+    from scipy.signal import find_peaks
 
     threshold = 5.0 * sigma
     maxima, _ = find_peaks(x, prominence=threshold, height=median + threshold)

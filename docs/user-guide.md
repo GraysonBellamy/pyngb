@@ -1,5 +1,5 @@
 ---
-description: Learn the pyngb API for reading NETZSCH NGB files (STA and dilatometer), working with Polars DataFrames and PyArrow tables, and accessing embedded experiment metadata.
+description: Learn the pyngb API for reading NETZSCH NGB files (STA, DSC, TGA and dilatometer), working with Polars DataFrames and PyArrow tables, and accessing embedded experiment metadata.
 ---
 
 # User Guide
@@ -44,16 +44,49 @@ corrected_table = read_ngb(
 corrected_table = read_ngb(
     "sample.ngb-ss3",
     baseline_file="baseline.ngb-bs3",
-    dynamic_axis="time"  # Options: "time", "sample_temperature", "furnace_temperature"
+    dynamic_axis="furnace_temperature"  # or "time" (default), "sample_temperature"
 )
 ```
 
 **How it works:**
-- Automatically detects isothermal vs dynamic segments
-- Aligns dynamic segments on the specified axis (default: `time` for
-  dilatometer files, `sample_temperature` otherwise)
+- Subtracts each stage of the program separately, using the stage boundaries
+  recorded in the files
+- Isothermal stages align on time
+- Aligns dynamic segments on the specified axis (default: `time`)
 - Subtracts only the `mass`, `dsc_signal` and `length_change` columns
 - Preserves time, temperature, and flow data from sample
+- Refuses a baseline with a different temperature program. Only the programmed
+  starting temperature may differ, by up to 5 °C, and a warning is logged if it does
+
+#### Which axis to use
+
+The two runs never heat identically, so `dynamic_axis` decides which baseline
+point is subtracted from each sample point. The choice matters most where the
+furnace is still settling at the start of a ramp.
+
+- `"time"` (default) comes closest to Proteus. Against Proteus's own corrected exports of
+  nine public STA files, the largest mass difference was typically 0.004 % of the
+  sample mass, compared with 0.1 % for `"furnace_temperature"` and 0.4 % for
+  `"sample_temperature"`.
+- `"sample_temperature"` compares the runs at the same sample temperature, but a
+  reaction in the sample shifts its temperature relative to the empty run.
+- `"furnace_temperature"` isn't affected by the sample's own heat in that way.
+
+### Working With Program Segments
+
+Slice out one heating, cooling or isothermal step with
+[`get_segments`](api-reference.md#get_segments):
+
+```python
+from pyngb import get_segments, read_ngb
+
+table = read_ngb("run.ngb-sd7")
+ramps = [
+    table.slice(s.start, s.end - s.start)
+    for s in get_segments(table)
+    if s.kind == "dynamic"
+]
+```
 
 ### Sample + Correction Files (.ngb-ds3, .ngb-dla)
 
@@ -336,7 +369,7 @@ python -m pyngb convert *.ngb-ss3 --verbose --format parquet
 
 ```bash
 # Custom dynamic axis for baseline subtraction
-python -m pyngb convert sample.ngb-ss3 --baseline baseline.ngb-bs3 --dynamic-axis time
+python -m pyngb convert sample.ngb-ss3 --baseline baseline.ngb-bs3 --dynamic-axis furnace_temperature
 
 # Specific output directory with both formats
 python -m pyngb convert experiments/*.ngb-ss3 --format both --output ./results/

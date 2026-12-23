@@ -14,6 +14,11 @@ directory a free integrity check. Each stream has a *main* section whose id
 equals the stream number, plus (usually) a small section-1 table of contents;
 stream 1 folds its TOC into the main section.
 
+Files from before the ZIP archives (Proteus 5 era) are one such container on
+disk, holding every stream's main section in a single directory. They are
+split into the same per-stream shape here, with their older record encoding
+rewritten by :mod:`.compact`.
+
 This module carries no requiredness policy — which streams must exist is the
 API loaders' decision.
 """
@@ -36,6 +41,7 @@ from ..exceptions import (
     NGBResourceLimitError,
     NGBStreamNotFoundError,
 )
+from .compact import is_compact, modernize
 
 __all__ = [
     "DIRECTORY_OFFSET",
@@ -111,21 +117,35 @@ def parse_container(stream_id: int, raw: bytes) -> StreamData:
             non-contiguous sections, sections not ending at EOF, or a
             missing main section.
     """
+    sections = _parse_directory(f"stream_{stream_id}", raw, stream_id)
+    if all(entry.section_id != stream_id for entry in sections):
+        raise NGBCorruptedFileError(
+            f"stream_{stream_id} has no main section (id == {stream_id}); "
+            f"directory ids: {[entry.section_id for entry in sections]}",
+            stream=stream_id,
+        )
+    return StreamData(stream_id, raw, sections)
+
+
+def _parse_directory(
+    label: str, raw: bytes, stream_id: int | None = None
+) -> tuple[SectionEntry, ...]:
+    """Validate a container's header and return its section directory."""
     if len(raw) < DIRECTORY_OFFSET + _ENTRY_SIZE:
         raise NGBCorruptedFileError(
-            f"stream_{stream_id} is {len(raw)} bytes, too small for a container header",
+            f"{label} is {len(raw)} bytes, too small for a container header",
             stream=stream_id,
             available=len(raw),
         )
     if raw[MAGIC_OFFSET : MAGIC_OFFSET + len(MAGIC)] != MAGIC:
         raise NGBCorruptedFileError(
-            f"stream_{stream_id} lacks the 'Netzsch TA file' magic",
+            f"{label} lacks the 'Netzsch TA file' magic",
             stream=stream_id,
             offset=MAGIC_OFFSET,
         )
     if raw[FORMAT_TAG_OFFSET : FORMAT_TAG_OFFSET + len(FORMAT_TAG)] != FORMAT_TAG:
         raise NGBCorruptedFileError(
-            f"stream_{stream_id} lacks the '_db_format_1' format tag",
+            f"{label} lacks the '_db_format_1' format tag",
             stream=stream_id,
             offset=FORMAT_TAG_OFFSET,
         )
@@ -140,21 +160,21 @@ def parse_container(stream_id: int, raw: bytes) -> StreamData:
         pos += _ENTRY_SIZE
     if not sections:
         raise NGBCorruptedFileError(
-            f"stream_{stream_id} has an empty section directory",
+            f"{label} has an empty section directory",
             stream=stream_id,
             offset=DIRECTORY_OFFSET,
         )
 
     if sections[0].offset < pos:
         raise NGBCorruptedFileError(
-            f"stream_{stream_id} section 0 overlaps the directory",
+            f"{label} section 0 overlaps the directory",
             stream=stream_id,
             offset=sections[0].offset,
         )
     for previous, current in itertools.pairwise(sections):
         if current.offset != previous.end:
             raise NGBCorruptedFileError(
-                f"stream_{stream_id} sections are not contiguous: section "
+                f"{label} sections are not contiguous: section "
                 f"{previous.section_id} ends at {previous.end} but section "
                 f"{current.section_id} starts at {current.offset}",
                 stream=stream_id,
@@ -164,21 +184,14 @@ def parse_container(stream_id: int, raw: bytes) -> StreamData:
             )
     if sections[-1].end != len(raw):
         raise NGBCorruptedFileError(
-            f"stream_{stream_id} last section ends at {sections[-1].end} "
+            f"{label} last section ends at {sections[-1].end} "
             f"but the stream is {len(raw)} bytes",
             stream=stream_id,
             offset=sections[-1].offset,
             declared=sections[-1].end,
             available=len(raw),
         )
-    if all(entry.section_id != stream_id for entry in sections):
-        raise NGBCorruptedFileError(
-            f"stream_{stream_id} has no main section (id == {stream_id}); "
-            f"directory ids: {[entry.section_id for entry in sections]}",
-            stream=stream_id,
-        )
-
-    return StreamData(stream_id, raw, tuple(sections))
+    return tuple(sections)
 
 
 @contextmanager
@@ -214,13 +227,49 @@ def _available_streams(archive: zipfile.ZipFile) -> list[int]:
     return sorted(ids)
 
 
+def _open_single_file(
+    path: Path, streams: Iterable[int] | None, max_bytes: int, limit_mb: int
+) -> dict[int, StreamData]:
+    """Split a pre-ZIP file into one stream per section."""
+    size = path.stat().st_size
+    if size > max_bytes:
+        raise NGBResourceLimitError(
+            f"{path.name} is {size:,} bytes, exceeding max_stream_size_mb "
+            f"limit of {limit_mb}",
+            declared=size,
+            limit=max_bytes,
+        )
+    raw = path.read_bytes()
+    entries = {e.section_id: e for e in _parse_directory(path.name, raw)}
+    wanted = sorted(entries if streams is None else set(streams))
+    missing = [sid for sid in wanted if sid not in entries]
+    if missing:
+        raise NGBStreamNotFoundError(f"Missing required streams: {missing}")
+    loaded: dict[int, StreamData] = {}
+    for stream_id in wanted:
+        entry = entries[stream_id]
+        section = raw[entry.offset : entry.end]
+        if is_compact(section):
+            section = modernize(section)
+        loaded[stream_id] = StreamData(
+            stream_id, section, (SectionEntry(stream_id, 0, len(section)),)
+        )
+    return loaded
+
+
+def _is_single_file(path: Path) -> bool:
+    with path.open("rb") as handle:
+        head = handle.read(MAGIC_OFFSET + len(MAGIC))
+    return head[MAGIC_OFFSET:] == MAGIC
+
+
 def open_ngb(
     path: str | Path,
     *,
     streams: Iterable[int] | None = None,
     limits: ParsingConfig | None = None,
 ) -> dict[int, StreamData]:
-    """Read stream blobs from an NGB archive and validate their containers.
+    """Read stream blobs from an NGB file and validate their containers.
 
     Args:
         path: Path to the ``.ngb-*`` file.
@@ -233,7 +282,8 @@ def open_ngb(
 
     Raises:
         FileNotFoundError: The file does not exist.
-        zipfile.BadZipFile: The file is not a ZIP archive.
+        zipfile.BadZipFile: The file is neither a ZIP archive nor a pre-ZIP
+            NGB container.
         NGBStreamNotFoundError: An explicitly requested stream is missing.
         NGBCorruptedFileError: A stream's container structure is invalid.
         NGBResourceLimitError: A stream declares more than
@@ -244,6 +294,12 @@ def open_ngb(
     if not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
     max_bytes = limits.max_stream_size_mb * 1024 * 1024
+
+    with _translated_errors(path):
+        if _is_single_file(path):
+            return _open_single_file(
+                path, streams, max_bytes, limits.max_stream_size_mb
+            )
 
     with _translated_errors(path), zipfile.ZipFile(path, "r") as archive:
         available = _available_streams(archive)

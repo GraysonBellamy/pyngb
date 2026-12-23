@@ -169,7 +169,7 @@ jobs:
 
     - name: Build documentation
       run: |
-        uv run zensical build
+        ./scripts/build_docs.sh
 
     - name: Upload documentation artifacts
       uses: actions/upload-artifact@v7
