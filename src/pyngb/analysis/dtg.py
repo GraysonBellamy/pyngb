@@ -5,7 +5,6 @@ This module provides a clean, simple interface for DTG calculations with smart d
 """
 
 import numpy as np
-from scipy.signal import savgol_filter
 
 __all__ = [
     "dtg",
@@ -33,6 +32,22 @@ def _get_smoothing_params(smooth: str) -> tuple[int, int]:
     if smooth == "loose":
         return 51, 3
     raise ValueError(f"Unknown smooth level: {smooth}")
+
+
+def _savgol(values: np.ndarray, window: int, polyorder: int) -> np.ndarray:
+    """Savitzky-Golay smoothing: a sliding least-squares polynomial fit.
+
+    Matches ``scipy.signal.savgol_filter`` with its default edge handling
+    (the first and last half windows take the end windows' own fits).
+    """
+    half = window // 2
+    design = np.vander(np.linspace(-1.0, 1.0, window), polyorder + 1)
+    # Row i maps a window's samples to its fitted value at position i.
+    fit = design @ np.linalg.pinv(design)
+    inner = np.convolve(values, fit[half][::-1], mode="valid")
+    return np.concatenate(
+        (fit[:half] @ values[:window], inner, fit[half + 1 :] @ values[-window:])
+    )
 
 
 def _validate_input(time: np.ndarray, mass: np.ndarray) -> None:
@@ -148,12 +163,12 @@ def dtg(
 
     if method == "savgol":
         # Smooth the mass curve, then differentiate (in mg/min)
-        mass_smooth = savgol_filter(mass, window, polyorder)
+        mass_smooth = _savgol(mass, window, polyorder)
         dtg_values = -np.gradient(mass_smooth, time) * 60
     else:
         # Differentiate the raw curve, then smooth the derivative
         dtg_raw = -np.gradient(mass, time) * 60
-        dtg_values = savgol_filter(dtg_raw, window, polyorder)
+        dtg_values = _savgol(dtg_raw, window, polyorder)
 
     return dtg_values  # type: ignore[no-any-return]
 
@@ -227,11 +242,11 @@ def dtg_custom(
 
     if method == "savgol":
         # Smooth the mass curve, then differentiate (in mg/min)
-        mass_smooth = savgol_filter(mass, window, polyorder)
+        mass_smooth = _savgol(mass, window, polyorder)
         dtg_values = -np.gradient(mass_smooth, time) * 60
     else:
         # Differentiate the raw curve, then smooth the derivative
         dtg_raw = -np.gradient(mass, time) * 60
-        dtg_values = savgol_filter(dtg_raw, window, polyorder)
+        dtg_values = _savgol(dtg_raw, window, polyorder)
 
     return dtg_values  # type: ignore[no-any-return]

@@ -192,8 +192,8 @@ class TestNGBDataset:
 
     def test_ngb_dataset_from_directory(self) -> None:
         """from_directory defaults to every sample-measurement fixture —
-        .ngb-ss3 and the Sample + Correction .ngb-ds3/.ngb-dla files, never
-        corrections."""
+        STA, DSC and TGA samples and the Sample + Correction .ngb-ds3/.ngb-dla
+        files, never corrections."""
         test_dir = Path(__file__).parent / "test_files"
         if not test_dir.exists():
             pytest.skip("No test files available")
@@ -204,10 +204,13 @@ class TestNGBDataset:
             [
                 *test_dir.glob("*.ngb-ss3"),
                 *test_dir.glob("*.ngb-ds3"),
+                *test_dir.glob("*.ngb-sd7"),
+                *test_dir.glob("*.ngb-st9"),
                 *test_dir.glob("*.ngb-dla"),
             ]
         )
         assert sorted(dataset.files) == expected
+        assert {path.suffix for path in expected} >= {".ngb-ss3", ".ngb-sd7"}
         assert len(dataset) == len(expected)
 
     def test_ngb_dataset_from_directory_single_pattern(self) -> None:

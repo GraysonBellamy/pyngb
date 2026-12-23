@@ -14,7 +14,7 @@ This package is the 0.4.0 extraction backbone. The document layer
 the byte-level grammar surface lives here only.
 """
 
-from .channels import build_dataframe, count_runs
+from .channels import build_dataframe, count_runs, segment_rows
 from .container import SectionEntry, StreamData, open_ngb, parse_container
 from .document import Field, NGBDocument, Table, load_document
 from .extract import build_metadata
@@ -66,5 +66,6 @@ __all__ = [
     "parse_container",
     "ref_class_name",
     "ref_type_ref",
+    "segment_rows",
     "tokenize",
 ]

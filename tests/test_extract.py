@@ -21,10 +21,12 @@ import pytest
 from pyngb.format import DType, build_metadata, load_document
 from support.ngb_builder import (
     build_array,
+    build_nested_table,
     build_scalar,
     build_section,
     build_stream,
     build_table,
+    build_tree,
     write_ngb,
 )
 
@@ -247,10 +249,39 @@ class TestTemperatureProgram:
         assert "temperature_program" not in build_metadata(doc)
 
 
+class TestEmbeddedDocuments:
+    """A method or correction stored before the run must not supply its
+    metadata: TG 209 F1 files store them in either order."""
+
+    @staticmethod
+    def sample(name: str, mass: float) -> bytes:
+        return build_nested_table(
+            0x7530,
+            [
+                build_scalar(0x0840, DType.STRING, name),
+                build_scalar(0x0C9E, DType.F64, mass),
+            ],
+            type_ref=0x2AFB,
+        )
+
+    @pytest.mark.parametrize("category", [0x1788, 0x1CB6])
+    @pytest.mark.parametrize("run_first", [True, False])
+    def test_run_metadata_wins(
+        self, tmp_path: Path, category: int, run_first: bool
+    ) -> None:
+        embedded = build_nested_table(category, [self.sample("embedded", 99.0)])
+        documents = [self.sample("run", 5.035), embedded]
+        body = build_tree(documents if run_first else documents[::-1])
+        path = write_ngb(tmp_path / "m.ngb-st9", {1: build_stream(1, body=body)})
+        metadata = build_metadata(load_document(path))
+        assert metadata["sample_name"] == "run"
+        assert metadata["sample_mass"] == 5.035
+
+
 class TestPID:
     def pid_table(self, xp: float, tn: float, tv: float) -> bytes:
         return build_table(
-            0x1788,
+            0x1773,
             [
                 build_scalar(0x0FE7, DType.F32, xp),
                 build_scalar(0x0FE8, DType.F32, tn),

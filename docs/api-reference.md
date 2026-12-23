@@ -21,15 +21,15 @@ def read_ngb(
     return_metadata: bool = False,
     run: Literal["sample", "correction", "corrected"] = "sample",
     baseline_file: str | Path | None = None,
-    dynamic_axis: str | None = None,
+    dynamic_axis: str = "time",
     limits: ParsingConfig | None = None,
 ) -> pa.Table | tuple[FileMetadata, pa.Table]
 ```
 
 **Parameters:**
 
-- `path`: Path to NGB file — STA (`.ngb-ss3`, `.ngb-bs3`, `.ngb-ds3`) or
-  dilatometer (`.ngb-dla`, `.ngb-cla`)
+- `path`: Path to NGB file — STA (`.ngb-ss3`, `.ngb-bs3`, `.ngb-ds3`),
+  DSC (`.ngb-sd7`), TGA (`.ngb-st9`) or dilatometer (`.ngb-dla`, `.ngb-cla`)
 - `return_metadata`: If True, return a `(metadata, table)` tuple instead of a
   table with embedded metadata
 - `run`: What to return — `"sample"` (default) or, for "Sample +
@@ -47,17 +47,18 @@ def read_ngb(
   [the dilatometer correction](#apply_expansion_standard)); the correction
   must have been measured blank
 - `dynamic_axis`: Axis for dynamic-segment alignment during baseline
-  subtraction — `"time"`, `"sample_temperature"`, or
-  `"furnace_temperature"`. `None` (default) uses `"time"` for dilatometer
-  data, which reproduces Proteus's corrected dL/L0 most closely, and
-  `"sample_temperature"` otherwise
+  subtraction — `"time"` (default), `"sample_temperature"`, or
+  `"furnace_temperature"`. See
+  [which axis to use](user-guide.md#which-axis-to-use)
 - `limits`: Optional `ParsingConfig` overriding the default resource limits
 
 **Returns:** a PyArrow table with metadata embedded in the schema (default),
 or `(FileMetadata, pa.Table)` when `return_metadata=True`. The metadata
 includes a BLAKE2b `file_hash` of the source file and always describes the
 sample measurement. The schema metadata also carries `type`, the instrument
-family read from the file (`"STA"` or `"DIL"`), and `run`.
+family read from the file (`"STA"` or `"DIL"`), `run`, `segments` (see
+[`get_segments`](#get_segments)) and, after baseline subtraction,
+`dynamic_axis`.
 
 **Raises:** `ValueError` (bad `dynamic_axis`/`run`, a non-`"sample"` run on
 a file with no embedded correction, or a dilatometer correction that cannot
@@ -309,14 +310,14 @@ class BatchProcessor:
                       output_dir=None, skip_errors=True) -> list[BatchResult]
 
     def process_directory(self, directory,
-                          pattern=("*.ngb-ss3", "*.ngb-ds3", "*.ngb-dla"),
+                          pattern=DEFAULT_PATTERNS,
                           output_format="parquet", output_dir=None,
                           skip_errors=True) -> list[BatchResult]
 ```
 
 `output_format` is `"parquet"`, `"csv"`, or `"both"`. `pattern` is a glob
 pattern or a sequence of them; the default matches every sample-measurement
-type. With `skip_errors=True` (default), per-file failures are recorded and
+type (`.ngb-ss3`, `.ngb-ds3`, `.ngb-sd7`, `.ngb-st9` and `.ngb-dla`). With `skip_errors=True` (default), per-file failures are recorded and
 processing continues; results are returned in input order.
 
 Module-level wrappers `process_files(...)` and `process_directory(...)`
@@ -351,12 +352,37 @@ result.is_valid, result.summary()
 `QualityChecker` composes structural, temperature, mass, and DSC validators;
 degenerate data produces findings, not exceptions.
 
+## Program Segments
+
+### get_segments()
+
+```python
+get_segments(table) -> list[Segment]
+```
+
+The row range each stage of the temperature program recorded, exactly as the
+file stores it. Each `Segment` has `start` (inclusive) and `end` (exclusive) row
+numbers, `kind` (`"isothermal"` or `"dynamic"`; `"uncovered"` for rows outside
+the program) and `stage`, the matching key in `temperature_program`.
+
+```python
+table = read_ngb("run.ngb-sd7")
+for segment in get_segments(table):
+    part = table.slice(segment.start, segment.end - segment.start)
+```
+
+Get the segments before filtering or sorting the table: it raises `ValueError`
+if the row count no longer matches.
+
 ## Baseline Subtraction
 
 The public path is `read_ngb(path, baseline_file=...)` (see above), which
 also tags column metadata. `BaselineSubtractor` is exported for advanced use
 on already-parsed data: dynamic segments are aligned per temperature-program
 stage on the chosen `dynamic_axis`; isothermal segments subtract on time.
+Pass `sample_segments` and `baseline_segments` from
+[`get_segments`](#get_segments) to use the recorded stage boundaries; without
+them they are estimated from the stage durations.
 It subtracts `mass`, `dsc_signal` and `length_change` where both frames
 carry them. On dilatometer data, follow it with
 [`apply_expansion_standard`](#apply_expansion_standard).
@@ -558,7 +584,7 @@ pyngb convert FILE... [-o DIR] [-f {parquet,csv,both}] [-b BASELINE]
 | `-f, --format` | `parquet` | Output format |
 | `-b, --baseline` | — | Baseline file for subtraction — a `.ngb-bs3`/`.ngb-cla`, or a `.ngb-ds3`/`.ngb-dla` whose embedded correction is used (output gains a `_baseline_subtracted` suffix) |
 | `--run` | `sample` | What to export from `.ngb-ds3`/`.ngb-dla` files: `sample`, `correction`, or `corrected` (non-default output gains a `_correction`/`_corrected` suffix) |
-| `--dynamic-axis` | `time` for DIL, `sample_temperature` otherwise | Axis for dynamic-segment alignment |
+| `--dynamic-axis` | `time` | Axis for dynamic-segment alignment |
 | `-v, --verbose` | off | Debug logging |
 
 ### pyngb inspect

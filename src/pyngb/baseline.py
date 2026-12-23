@@ -16,6 +16,7 @@ sample length afterwards; :func:`apply_expansion_standard` is that step.
 
 import logging
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -23,8 +24,14 @@ import numpy as np
 import polars as pl
 
 from .constants import FIELD_APPLICABILITY, FileMetadata
+from .format.maps import STAGE_TYPE_BODY
 
-__all__ = ["BaselineSubtractor", "Segment", "apply_expansion_standard"]
+__all__ = [
+    "BaselineSubtractor",
+    "Segment",
+    "apply_expansion_standard",
+    "recorded_segments",
+]
 
 logger = logging.getLogger(__name__)
 logger.addHandler(logging.NullHandler())
@@ -35,17 +42,69 @@ CORRECTABLE_COLUMNS: tuple[str, ...] = tuple(FIELD_APPLICABILITY["baseline_subtr
 
 @dataclass(frozen=True)
 class Segment:
-    """A contiguous run of rows subtracted as one unit.
+    """The contiguous rows one stage of the temperature program recorded.
 
     ``stage`` is the temperature-program stage key the rows belong to, or
     ``None`` for rows recorded outside the program (e.g. a post-program
-    cooling tail).
+    cooling tail). Baseline subtraction treats each segment as one unit.
     """
 
     start: int  # inclusive row index
     end: int  # exclusive row index
     kind: Literal["isothermal", "dynamic", "uncovered"]
     stage: str | None
+
+
+def _body_stages(
+    temperature_program: dict[str, dict[str, Any]],
+) -> list[tuple[str, dict[str, Any]]]:
+    """The stages that record data, in program order.
+
+    Programs also list stages that never do: the starting condition, the
+    emergency-reset limit, and on some instruments the preparation before the
+    run and the cooling after it. A stage without a type is taken as a body
+    stage.
+    """
+    return [
+        (name, stage)
+        for name, stage in temperature_program.items()
+        if stage.get("stage_type", STAGE_TYPE_BODY) == STAGE_TYPE_BODY
+    ]
+
+
+def _stage_kind(stage: dict[str, Any]) -> Literal["isothermal", "dynamic"]:
+    return "isothermal" if abs(stage.get("heating_rate", 0.0)) < 0.01 else "dynamic"
+
+
+def recorded_segments(
+    rows: Sequence[tuple[int, int]], temperature_program: dict[str, dict[str, Any]]
+) -> list[Segment]:
+    """Segments from the row counts the file itself stores per stage.
+
+    Parameters
+    ----------
+    rows : sequence of (int, int)
+        ``(ordinal, rows)`` pairs from :func:`pyngb.format.segment_rows`.
+    temperature_program : dict
+        Temperature program metadata from the file
+
+    Returns
+    -------
+    list[Segment]
+        Ordered, non-overlapping segments covering every recorded row.
+    """
+    stages = _body_stages(temperature_program)
+    segments: list[Segment] = []
+    start = 0
+    for ordinal, count in rows:
+        end = start + count
+        if 0 <= ordinal < len(stages):
+            name, stage = stages[ordinal]
+            segments.append(Segment(start, end, _stage_kind(stage), name))
+        else:
+            segments.append(Segment(start, end, "uncovered", None))
+        start = end
+    return segments
 
 
 class BaselineSubtractor:
@@ -55,7 +114,10 @@ class BaselineSubtractor:
         self, df: pl.DataFrame, temperature_program: dict[str, dict[str, Any]]
     ) -> list[Segment]:
         """
-        Partition every row of ``df`` into contiguous program segments.
+        Estimate program segments from the stage durations.
+
+        For data without recorded segment boundaries; tables returned by
+        ``read_ngb`` carry the exact ones, see :func:`pyngb.get_segments`.
 
         Stage boundaries come from cumulative stage durations matched against
         the ``time`` column. The final stage is closed on the right so a
@@ -79,23 +141,19 @@ class BaselineSubtractor:
         n = len(times)
 
         # Cumulative stage end-times, in program order
-        stages: list[tuple[str, float, float]] = []
+        stages: list[tuple[str, dict[str, Any], float]] = []
         cumulative_time = 0.0
-        for stage_name, stage_data in temperature_program.items():
-            cumulative_time += stage_data.get("time", 0.0)
-            heating_rate = stage_data.get("heating_rate", 0.0)
-            stages.append((stage_name, heating_rate, cumulative_time))
+        for stage_name, stage in _body_stages(temperature_program):
+            cumulative_time += stage.get("time", 0.0)
+            stages.append((stage_name, stage, cumulative_time))
 
         segments: list[Segment] = []
         idx = 0
-        for i, (stage_name, heating_rate, end_time) in enumerate(stages):
+        for i, (stage_name, stage, end_time) in enumerate(stages):
             side: Literal["left", "right"] = "right" if i == len(stages) - 1 else "left"
             stop = int(np.searchsorted(times, end_time, side=side))
             if stop > idx:
-                kind: Literal["isothermal", "dynamic"] = (
-                    "isothermal" if abs(heating_rate) < 0.01 else "dynamic"
-                )
-                segments.append(Segment(idx, stop, kind, stage_name))
+                segments.append(Segment(idx, stop, _stage_kind(stage), stage_name))
                 idx = stop
 
         if idx < n:
@@ -285,10 +343,11 @@ class BaselineSubtractor:
             sample_stage = sample_temp_prog[stage_key]
             baseline_stage = baseline_temp_prog[stage_key]
 
-            # Check critical parameters
-            critical_params = ["temperature", "heating_rate", "time"]
-
-            for param in critical_params:
+            for param, name, unit in (
+                ("temperature", "target temperature", "°C"),
+                ("heating_rate", "heating rate", "K/min"),
+                ("time", "duration", "s"),
+            ):
                 sample_val = sample_stage.get(param, 0.0)
                 baseline_val = baseline_stage.get(param, 0.0)
 
@@ -309,8 +368,9 @@ class BaselineSubtractor:
                     sample_val, baseline_val, rel_tol=1e-5, abs_tol=1e-3
                 ):
                     raise ValueError(
-                        f"Temperature program mismatch in stage '{stage_key}', parameter '{param}': "
-                        f"sample={sample_val}, baseline={baseline_val}"
+                        f"Temperature program mismatch: the {name} of {stage_key} "
+                        f"is {sample_val:g} {unit} (sample) and "
+                        f"{baseline_val:g} {unit} (baseline)"
                     )
 
         logger.info("Temperature programs validated successfully")
@@ -322,6 +382,9 @@ class BaselineSubtractor:
         sample_metadata: FileMetadata,
         baseline_metadata: FileMetadata,
         dynamic_axis: str = "time",
+        *,
+        sample_segments: list[Segment] | None = None,
+        baseline_segments: list[Segment] | None = None,
     ) -> pl.DataFrame:
         """
         Process complete baseline subtraction.
@@ -338,6 +401,9 @@ class BaselineSubtractor:
             Baseline file metadata containing temperature program
         dynamic_axis : str
             Axis to use for dynamic segment subtraction
+        sample_segments, baseline_segments : list[Segment], optional
+            The recorded segments of each run. Estimated from the stage
+            durations when not given.
 
         Returns
         -------
@@ -366,11 +432,12 @@ class BaselineSubtractor:
         # dynamic sample segment interpolates against the matching baseline
         # stage only. Interpolating a temperature axis against the full
         # baseline run is meaningless wherever that run holds or reverses.
-        sample_segments = self.identify_segments(sample_df, temp_program)
-        baseline_segments = {
-            seg.stage: seg
-            for seg in self.identify_segments(baseline_df, temp_program)
-            if seg.stage is not None
+        if sample_segments is None:
+            sample_segments = self.identify_segments(sample_df, temp_program)
+        if baseline_segments is None:
+            baseline_segments = self.identify_segments(baseline_df, temp_program)
+        baseline_by_stage = {
+            seg.stage: seg for seg in baseline_segments if seg.stage is not None
         }
 
         n_isothermal = sum(s.kind == "isothermal" for s in sample_segments)
@@ -392,7 +459,7 @@ class BaselineSubtractor:
             sample_segment = sample_df.slice(seg.start, seg.end - seg.start)
 
             baseline_match = (
-                baseline_segments.get(seg.stage) if seg.stage is not None else None
+                baseline_by_stage.get(seg.stage) if seg.stage is not None else None
             )
             if (
                 baseline_match is not None
@@ -422,7 +489,7 @@ class BaselineSubtractor:
         result = pl.concat(processed_segments)
 
         # Segments partition the sample rows by construction; anything else
-        # is a bug in identify_segments, not a data problem.
+        # is a bug in how they were built, not a data problem.
         if result.height != sample_df.height:
             raise RuntimeError(
                 f"Baseline subtraction changed the row count "

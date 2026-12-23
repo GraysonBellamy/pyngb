@@ -5,10 +5,12 @@ This module provides convenient functions for setting, getting, and managing
 column-level metadata in PyArrow tables for thermal analysis data.
 """
 
+import json
 from typing import Any
 
 import pyarrow as pa
 
+from ..baseline import Segment
 from ..util import (
     add_processing_step,
     get_baseline_status,
@@ -23,12 +25,62 @@ __all__ = [
     "get_column_source",
     "get_column_units",
     "get_processing_history",
+    "get_segments",
     "inspect_column_metadata",
     "is_column_baseline_correctable",
     "mark_baseline_corrected",
     "set_column_source",
     "set_column_units",
 ]
+
+
+def get_segments(table: pa.Table) -> list[Segment]:
+    """
+    Get the temperature-program segments of a table read by ``read_ngb``.
+
+    Each segment is the row range one stage of the program recorded, exactly
+    as the file stores it, so one heating, cooling or isothermal step can be
+    sliced out without searching the temperature column.
+
+    Parameters
+    ----------
+    table : pa.Table
+        A table returned by :func:`pyngb.read_ngb`, with all of its rows
+
+    Returns
+    -------
+    list[Segment]
+        Segments in measurement order, each with ``start`` (inclusive) and
+        ``end`` (exclusive) row numbers, ``kind`` ("isothermal", "dynamic" or
+        "uncovered") and ``stage``, the matching key in
+        ``temperature_program``
+
+    Raises
+    ------
+    ValueError
+        If the table carries no segments, or no longer has the rows they
+        describe
+
+    Examples
+    --------
+    >>> table = read_ngb("sample.ngb-ss3")
+    >>> for segment in get_segments(table):
+    ...     part = table.slice(segment.start, segment.end - segment.start)
+    ...     print(segment.stage, segment.kind, part.num_rows)
+    """
+    stored = (table.schema.metadata or {}).get(b"segments")
+    if stored is None:
+        raise ValueError(
+            "The table has no segment information; read it with read_ngb() "
+            "without return_metadata=True"
+        )
+    segments = [Segment(**segment) for segment in json.loads(stored)]
+    if (segments[-1].end if segments else 0) != table.num_rows:
+        raise ValueError(
+            f"The segments describe {segments[-1].end if segments else 0} rows "
+            f"but the table has {table.num_rows}; get them before filtering"
+        )
+    return segments
 
 
 def set_column_units(table: pa.Table, column: str, units: str) -> pa.Table:

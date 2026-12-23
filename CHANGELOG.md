@@ -5,6 +5,52 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Support for DSC 204 F1 (`.ngb-sd7`) and TG 209 F1 (`.ngb-st9`) files, checked
+against public datasets and the Proteus exports published with them.
+
+### Added
+
+- Files from before NGB files became ZIP archives (Proteus 5 era). They are a
+  single container in an older record encoding, which is rewritten to the
+  modern one on opening. On 17 DSC 204 F1 files from 2013, temperature and
+  DSC in mW/mg match the Proteus exports to their rounding.
+- `Table.parent`: the enclosing table. Each table declares how many children
+  it has, so a stream's tables form a tree.
+- `get_segments(table)`: the exact rows each stage of the temperature program
+  recorded, for slicing out one heating, cooling or isothermal step.
+- Baseline-subtracted tables record the axis they were aligned on
+  (`dynamic_axis` in the schema metadata).
+
+### Changed
+
+- `pyngb convert` accepts `.ngb-sd7` and `.ngb-st9` without a warning, and
+  processing a directory includes them by default.
+- **Baseline subtraction aligns ramps on `"time"` by default for every
+  instrument.** STA and DSC files used `"sample_temperature"`, which was never
+  checked against Proteus. On nine STA files with Proteus exports, the largest
+  mass difference drops from about 0.4 % of the sample mass to 0.004 %. Corrected
+  STA curves will change, most at the start of ramps; pass
+  `dynamic_axis="sample_temperature"` for the old alignment. `dynamic_axis` no
+  longer accepts `None`.
+- `import pyngb` no longer loads SciPy. DTG smoothing is done in NumPy and
+  agrees with SciPy to about 1e-12; only `check_dsc_data` still uses SciPy.
+
+### Fixed
+
+- Baseline subtraction split runs by the programmed stage durations, which
+  could be a few rows off, and was wrong for programs that list steps before
+  or after the recorded run: a 2013 DSC file came out as one isothermal stage. It
+  now uses the stage boundaries stored in the data. On nine STA files with
+  Proteus exports, this halves the largest mass error with
+  `sample_temperature` alignment.
+- Metadata came from the wrong measurement in files started from a Proteus
+  method: these store the method's metadata next to the run's, in either
+  order. Affected TG 209 F1 files reported the method's date and a sample
+  mass of -1000 mg, and DSC 204 F1 files lost their DSC calibration.
+  Metadata now follows the nesting instead of the order of the tables.
+
 ## [0.6.1] - 2026-10-20
 
 ### Fixed

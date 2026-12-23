@@ -101,7 +101,7 @@ try:
         print("Expected files found:", found)
 
 except zipfile.BadZipFile:
-    print("File is not a valid ZIP - may be corrupted")
+    print("Not a ZIP: corrupted, or an older single-file NGB (which pyngb reads)")
 
     # Check file size
     size = Path("sample.ngb-ss3").stat().st_size
@@ -299,26 +299,19 @@ if sample_stages != baseline_stages:
 
 **Problem**: Baseline subtraction with wrong alignment axis
 
-**Solutions**:
+**Solution**: a wrong axis doesn't raise an error; it leaves a residue in the
+corrected curve, mostly at the start of a ramp. To match Proteus, use time,
+which is the default:
+
 ```python
 from pyngb import read_ngb
 
-# Try different dynamic axes
-axes = ["time", "sample_temperature", "furnace_temperature"]
-
-for axis in axes:
-    try:
-        corrected = read_ngb(
-            "sample.ngb-ss3",
-            baseline_file="baseline.ngb-bs3",
-            dynamic_axis=axis
-        )
-        print(f"✓ Success with axis: {axis}")
-        print(f"  Result shape: {corrected.num_rows} × {corrected.num_columns}")
-        break
-    except Exception as e:
-        print(f"✗ Failed with axis {axis}: {e}")
+corrected = read_ngb(
+    "sample.ngb-ss3", baseline_file="baseline.ngb-bs3", dynamic_axis="time"
+)
 ```
+
+See [which axis to use](user-guide.md#which-axis-to-use).
 
 ## Batch Processing Issues
 

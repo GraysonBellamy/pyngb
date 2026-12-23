@@ -336,8 +336,8 @@ class TestCorrectedRun:
             )
 
     def test_default_alignment_is_time(self) -> None:
-        """Time alignment reproduces Proteus's dL/L0 far more closely than
-        temperature alignment on dilatometer runs, so it is the default."""
+        """Time alignment reproduces Proteus far more closely than temperature
+        alignment, on dilatometer and STA runs alike, so it is the default."""
         assert frame(DLA, run="corrected").equals(
             frame(DLA, run="corrected", dynamic_axis="time")
         )

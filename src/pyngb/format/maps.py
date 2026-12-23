@@ -41,6 +41,8 @@ __all__ = [
     "DEVICE_PARAM_NAME_FIELD",
     "DEVICE_PARAM_VALUE_FIELD",
     "DEVICE_STATE_TYPE",
+    "EMBEDDED_CORRECTION_CATEGORY",
+    "EMBEDDED_METHOD_CATEGORY",
     "EXPANSION_CURVE_FIELD",
     "EXPANSION_CURVE_TYPE",
     "EXPANSION_STANDARD_FIELDS",
@@ -76,6 +78,7 @@ __all__ = [
     "SAMPLE_LENGTH_FIELD",
     "SAMPLE_NEIGHBOR_FIELD",
     "SAMPLE_TABLE_TYPE",
+    "SEGMENT_CATEGORY_BASE",
     "SEGMENT_VALUES_TYPE",
     "SENS_CAL_RECORD_TYPE",
     "SENS_FIXPOINT_EXCLUDES",
@@ -318,6 +321,9 @@ PID_FIELDS: Final[dict[str, int]] = {"xp": 0x0FE7, "tn": 0x0FE8, "tv": 0x0FE9}
 #: time column.
 STAGE_TABLE_TYPE: Final = 0x2B0C
 STAGE_CATEGORY_BASE: Final = 0x7530
+#: Data-stream value tables are numbered from the same base, but count the
+#: body stages only: segment 0 is the first stage that recorded data.
+SEGMENT_CATEGORY_BASE: Final = 0x7530
 STAGE_FIELDS: Final[dict[str, int]] = {
     "stage_type": 0x083F,
     "temperature": 0x0E17,
@@ -333,6 +339,14 @@ STAGE_FIELDS: Final[dict[str, int]] = {
 STAGE_TYPE_INITIAL: Final = 0
 STAGE_TYPE_BODY: Final = 1
 STAGE_TYPE_FINAL: Final = 2
+
+# -- Embedded documents --------------------------------------------------------
+
+#: Stream-1 tables whose subtree is another measurement's whole metadata
+#: document: the correction of a "Sample + Correction" file, and the method
+#: (.ngb-s-*) a run was started from.
+EMBEDDED_CORRECTION_CATEGORY: Final = 0x1788
+EMBEDDED_METHOD_CATEGORY: Final = 0x1CB6
 
 # -- DSC sensitivity calibration constants -------------------------------------
 

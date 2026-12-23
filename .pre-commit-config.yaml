@@ -42,6 +42,7 @@ repos:
       - id: check-added-large-files
         name: "Check for large files"
         args: [--maxkb=1000]
+        exclude: ^tests/test_files/  # real instrument files, some over 2 MB
       - id: check-case-conflict
         name: "Check for case conflicts"
       - id: mixed-line-ending

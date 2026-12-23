@@ -48,11 +48,13 @@ __all__ = [
     "PROLOGUE_BLOB",
     "assert_accounting",
     "build_array",
+    "build_nested_table",
     "build_scalar",
     "build_section",
     "build_stream",
     "build_table",
     "build_table_open",
+    "build_tree",
     "corrupt_directory",
     "minimal_ngb",
     "write_ngb",
@@ -202,6 +204,22 @@ def build_table(
     if trailer:
         parts.append(TABLE_TRAILER)
     return b"".join(parts)
+
+
+def build_nested_table(
+    category: int, children: Sequence[bytes], *, type_ref: int = 0x0BB9
+) -> bytes:
+    """A table that declares its child count, as real files do. Children are
+    field records or tables built by this function."""
+    preamble = PREAMBLE_BLOB[:-14] + _U16.pack(len(children)) + PREAMBLE_BLOB[-12:]
+    return b"".join((build_table_open(category, type_ref), preamble, *children))
+
+
+def build_tree(children: Sequence[bytes]) -> bytes:
+    """A section whose top level declares its child count."""
+    return b"".join(
+        (PROLOGUE_BLOB[:-14], _U16.pack(len(children)), PROLOGUE_BLOB[-12:], *children)
+    )
 
 
 def build_section(tables: Iterable[bytes], *, prologue: bool = True) -> bytes:

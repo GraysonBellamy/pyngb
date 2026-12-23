@@ -33,15 +33,26 @@ from .loaders import read_ngb
 logger = logging.getLogger(__name__)
 
 #: File extensions NETZSCH Proteus writes in the NGB container: STA sample,
-#: correction and Sample + Correction files, and the dilatometer's Sample +
-#: Correction and correction files. Anything else is accepted with a warning.
-NGB_EXTENSIONS = frozenset({".ngb-ss3", ".ngb-bs3", ".ngb-ds3", ".ngb-dla", ".ngb-cla"})
+#: correction and Sample + Correction files, DSC and TGA sample files, and the
+#: dilatometer's Sample + Correction and correction files. Anything else is
+#: accepted with a warning.
+NGB_EXTENSIONS = frozenset(
+    {
+        ".ngb-ss3",
+        ".ngb-bs3",
+        ".ngb-ds3",
+        ".ngb-sd7",
+        ".ngb-st9",
+        ".ngb-dla",
+        ".ngb-cla",
+    }
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Create and configure the subcommand argument parser."""
     parser = argparse.ArgumentParser(
-        prog="pyngb", description="Work with NETZSCH NGB files (STA and DIL)"
+        prog="pyngb", description="Work with NETZSCH NGB files (STA, DSC, TGA and DIL)"
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -77,9 +88,9 @@ def build_parser() -> argparse.ArgumentParser:
     convert.add_argument(
         "--dynamic-axis",
         choices=["time", "sample_temperature", "furnace_temperature"],
-        default=None,
+        default="time",
         help="Axis for dynamic segment alignment during baseline subtraction "
-        "(default: time for dilatometer files, sample_temperature otherwise)",
+        "(default: time, which is closest to Proteus)",
     )
 
     inspect = sub.add_parser(
@@ -193,7 +204,7 @@ def validate_output_directory(output_path: Path) -> None:
 def load_data(
     input_file: str,
     baseline_file: str | None,
-    dynamic_axis: str | None,
+    dynamic_axis: str,
     run: str = "sample",
 ) -> pa.Table:
     """Load NGB data with optional baseline subtraction.
@@ -201,8 +212,7 @@ def load_data(
     Args:
         input_file: Path to input NGB file
         baseline_file: Optional path to baseline NGB file
-        dynamic_axis: Axis for dynamic segment alignment (None: the
-            instrument's default)
+        dynamic_axis: Axis for dynamic segment alignment
         run: Which embedded measurement to load ("sample", "correction",
             or "corrected")
 
@@ -211,8 +221,7 @@ def load_data(
     """
     if baseline_file:
         logger.info(
-            "Loading data with baseline subtraction "
-            f"(dynamic_axis={dynamic_axis or 'default'})"
+            f"Loading data with baseline subtraction (dynamic_axis={dynamic_axis})"
         )
         return read_ngb(
             input_file, baseline_file=baseline_file, dynamic_axis=dynamic_axis
@@ -258,7 +267,7 @@ def process_file(
     output_path: Path,
     output_format: str,
     baseline_file: str | None,
-    dynamic_axis: str | None,
+    dynamic_axis: str,
     run: str = "sample",
 ) -> None:
     """Parse one NGB file and write its output file(s).

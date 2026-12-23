@@ -36,11 +36,12 @@ from .document import NGBDocument, Table
 from .maps import (
     CHANNEL_HEADER_TYPE,
     DATA_FIELDS,
+    SEGMENT_CATEGORY_BASE,
     SEGMENT_VALUES_TYPE,
     channel_name,
 )
 
-__all__ = ["build_dataframe", "count_runs"]
+__all__ = ["build_dataframe", "count_runs", "segment_rows"]
 
 logger = logging.getLogger(__name__)
 logger.addHandler(logging.NullHandler())
@@ -142,6 +143,37 @@ def count_runs(doc: NGBDocument) -> int:
             + ", ".join(f"stream_{sid} has {n}" for sid, n in counts.items())
         )
     return next(iter(counts.values()))
+
+
+def segment_rows(doc: NGBDocument, *, run: int = 0) -> list[tuple[int, int]]:
+    """How many rows each recorded program segment contributes to a run.
+
+    Every channel stores one value table per segment, and
+    :func:`build_dataframe` concatenates them, so these counts are the exact
+    segment boundaries of the frame it returns. They are read from the run's
+    first channel; ``build_dataframe`` already holds every channel to the
+    same total.
+
+    Returns:
+        ``(ordinal, rows)`` pairs in stream order, where ``ordinal`` counts
+        the program's body stages from 0. Segments without rows are left
+        out. Empty when the file holds no channel data for ``run``.
+    """
+    for stream_id in _DATA_STREAMS:
+        if stream_id not in doc.streams:
+            continue
+        runs = _split_runs(doc.tables_of(stream_id))
+        rows: list[tuple[int, int]] = []
+        for table in runs[run] if run < len(runs) else ():
+            if table.type_ref == CHANNEL_HEADER_TYPE and rows:
+                break
+            if table.type_ref == SEGMENT_VALUES_TYPE:
+                values = _data_array(table)
+                if values is not None and len(values):
+                    rows.append((table.category - SEGMENT_CATEGORY_BASE, len(values)))
+        if rows:
+            return rows
+    return []
 
 
 def _assemble_stream(
