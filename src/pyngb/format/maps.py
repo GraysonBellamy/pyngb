@@ -13,7 +13,7 @@ tokenizer decodes them, so nothing here deals in bytes).
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Final, NamedTuple
 
 from .grammar import DType
@@ -209,7 +209,7 @@ def _iso_utc(value: object) -> str | None:
     if not isinstance(value, int):
         return None
     try:
-        return datetime.fromtimestamp(value, tz=timezone.utc).isoformat()
+        return datetime.fromtimestamp(value, tz=UTC).isoformat()
     except (ValueError, OSError, OverflowError):
         return None
 

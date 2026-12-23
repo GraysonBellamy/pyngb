@@ -24,7 +24,7 @@ import re
 import struct
 from collections.abc import Callable, Container
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from itertools import islice
 
 import numpy as np
@@ -562,9 +562,7 @@ def _extract_provenance(table: Table) -> dict[str, str | float]:
         )
         if name == "date_measured":
             if isinstance(value, int) and value > 0:
-                provenance[name] = datetime.fromtimestamp(
-                    value, tz=timezone.utc
-                ).isoformat()
+                provenance[name] = datetime.fromtimestamp(value, tz=UTC).isoformat()
         elif name == "heating_rate":
             if isinstance(value, (int, float)) and value > 0:
                 provenance[name] = float(value)
@@ -709,9 +707,7 @@ def extract_expansion_standard(doc: NGBDocument, metadata: FileMetadata) -> None
             value = table.value(field_id)
             if name == "date":
                 if isinstance(value, int) and value > 0:
-                    standard["date"] = datetime.fromtimestamp(
-                        value, tz=timezone.utc
-                    ).isoformat()
+                    standard["date"] = datetime.fromtimestamp(value, tz=UTC).isoformat()
             elif name in ("temperature_min", "temperature_max"):
                 if (numeric := _numeric(value)) is not None:
                     standard[name] = numeric  # type: ignore[literal-required]
