@@ -22,6 +22,10 @@ against public datasets and the Proteus exports published with them.
   recorded, for slicing out one heating, cooling or isothermal step.
 - Baseline-subtracted tables record the axis they were aligned on
   (`dynamic_axis` in the schema metadata).
+- A browser converter on the docs site (NGB to CSV, Excel, Parquet or JSON),
+  with a choice of program segments, subtraction axis, DTG smoothing and DSC
+  sign, and a plot that overlays several files. A sample opened together with
+  its correction file is corrected automatically.
 
 ### Changed
 
