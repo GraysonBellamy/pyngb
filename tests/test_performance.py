@@ -126,7 +126,7 @@ class TestBatchProcessingPerformance:
     """Performance tests for batch processing."""
 
     def test_batch_processor_throughput(
-        self, benchmark: Any, sample_ngb_file: Any
+        self, benchmark: Any, sample_ngb_file: Any, tmp_path: Path
     ) -> None:
         """Batch processing should maintain good throughput.
 
@@ -140,7 +140,7 @@ class TestBatchProcessingPerformance:
 
         def process_batch() -> Any:
             results = []
-            for result in processor.process_files(files):
+            for result in processor.process_files(files, output_dir=tmp_path):
                 results.append(result)
             return results
 
@@ -154,12 +154,18 @@ class TestBatchProcessingPerformance:
         )
 
     def test_process_files_function_performance(
-        self, benchmark: Any, sample_ngb_file: Any
+        self,
+        benchmark: Any,
+        sample_ngb_file: Any,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """process_files convenience function should be efficient.
 
         Baseline: Similar to BatchProcessor performance
         """
+        # process_files writes to the current directory
+        monkeypatch.chdir(tmp_path)
         n_files = 5
         files = [sample_ngb_file] * n_files
 
