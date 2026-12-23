@@ -263,6 +263,9 @@ if "mass" in df.columns:
 
 **Problem**: Baseline subtraction fails due to incompatible temperature programs
 
+Rates, durations and end temperatures must match. Only the programmed starting
+temperature may differ, by up to 5 °C.
+
 **Solutions**:
 ```python
 import json

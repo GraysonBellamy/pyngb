@@ -39,6 +39,10 @@ logger.addHandler(logging.NullHandler())
 #: Columns baseline subtraction operates on (when present in both frames).
 CORRECTABLE_COLUMNS: tuple[str, ...] = tuple(FIELD_APPLICABILITY["baseline_subtracted"])
 
+#: How far apart (°C) two runs' programmed starting temperatures may be. They
+#: usually follow the room's, so runs meant to match can differ slightly.
+MAX_START_DIFFERENCE = 5.0
+
 
 @dataclass(frozen=True)
 class Segment:
@@ -74,6 +78,19 @@ def _body_stages(
 
 def _stage_kind(stage: dict[str, Any]) -> Literal["isothermal", "dynamic"]:
     return "isothermal" if abs(stage.get("heating_rate", 0.0)) < 0.01 else "dynamic"
+
+
+def _start_and_first_ramp(
+    temperature_program: dict[str, dict[str, Any]],
+) -> tuple[list[str], str | None]:
+    """The stages at the starting temperature, and the ramp that leaves it."""
+    body = {name for name, _ in _body_stages(temperature_program)}
+    start: list[str] = []
+    for name, stage in temperature_program.items():
+        if name in body and _stage_kind(stage) == "dynamic":
+            return start, name
+        start.append(name)
+    return [], None  # never leaves it, so there is no start to tell apart
 
 
 def recorded_segments(
@@ -301,6 +318,11 @@ class BaselineSubtractor:
         """
         Validate that sample and baseline have compatible temperature programs.
 
+        Every stage must match, except that the programmed starting
+        temperature may differ by up to :data:`MAX_START_DIFFERENCE`, which
+        also changes how long the first ramp takes. Such a difference is
+        logged as a warning.
+
         Parameters
         ----------
         sample_metadata : FileMetadata
@@ -333,6 +355,10 @@ class BaselineSubtractor:
                 f"baseline has {len(baseline_temp_prog)} stages"
             )
 
+        start_stages, first_ramp = _start_and_first_ramp(sample_temp_prog)
+        start_sample = start_baseline = 0.0  # last ones seen before the ramp
+        start_differs = False
+
         # Check each stage for compatibility
         for stage_key in sample_temp_prog:
             if stage_key not in baseline_temp_prog:
@@ -361,6 +387,28 @@ class BaselineSubtractor:
                         )
                     continue
 
+                if param == "temperature" and stage_key in start_stages:
+                    start_sample, start_baseline = sample_val, baseline_val
+                    difference = abs(sample_val - baseline_val)
+                    if difference > MAX_START_DIFFERENCE:
+                        raise ValueError(
+                            "Temperature program mismatch: the programmed starting "
+                            f"temperatures are {sample_val:g} °C (sample) and "
+                            f"{baseline_val:g} °C (baseline), more than "
+                            f"{MAX_START_DIFFERENCE:g} °C apart"
+                        )
+                    start_differs = start_differs or difference > 1e-3
+                    continue
+
+                if param == "time" and stage_key == first_ramp and start_differs:
+                    # Starting warmer shortens a heating ramp by this much.
+                    head_start = start_sample - start_baseline
+                    if sample_stage.get("temperature", 0.0) < start_sample:
+                        head_start = -head_start
+                    seconds = 60.0 * head_start / abs(sample_stage["heating_rate"])
+                    if math.isclose(sample_val, baseline_val - seconds, abs_tol=1.0):
+                        continue
+
                 # Stage values derive from float32 and durations are scaled
                 # x60, so a fixed absolute tolerance is too tight for large
                 # values (float32 spacing at 7200 s is ~1e-3 already).
@@ -373,6 +421,11 @@ class BaselineSubtractor:
                         f"{baseline_val:g} {unit} (baseline)"
                     )
 
+        if start_differs:
+            logger.warning(
+                "The programmed starting temperatures differ: "
+                f"{start_sample:g} °C (sample) and {start_baseline:g} °C (baseline)"
+            )
         logger.info("Temperature programs validated successfully")
 
     def process_baseline_subtraction(

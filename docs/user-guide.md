@@ -55,6 +55,8 @@ corrected_table = read_ngb(
 - Aligns dynamic segments on the specified axis (default: `time`)
 - Subtracts only the `mass`, `dsc_signal` and `length_change` columns
 - Preserves time, temperature, and flow data from sample
+- Refuses a baseline with a different temperature program. Only the programmed
+  starting temperature may differ, by up to 5 °C, and a warning is logged if it does
 
 #### Which axis to use
 

@@ -329,6 +329,15 @@ def test_a_correction_that_does_not_fit_leaves_the_file_uncorrected(web, tmp_pat
         np.testing.assert_array_equal(frame(web)["dsc_signal [µV]"], recorded)
 
 
+def test_slightly_different_start_is_accepted_with_a_note(web):
+    info = json.loads(web.load(str(STA), "0", "auto", str(STA_BASELINE)))
+    assert info["summary"]["Data"].startswith(f"corrected with {STA_BASELINE.name}")
+    assert info["warnings"] == [
+        "The programmed starting temperatures differ: 28 °C (sample) and "
+        "26 °C (baseline)"
+    ]
+
+
 def test_csv_number_formats(web):
     web.load(str(STA), "0")
     point = web.export("0", "csv")

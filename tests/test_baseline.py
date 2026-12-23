@@ -268,6 +268,74 @@ class TestBaselineSubtraction:
         except ValueError:
             pytest.fail("Validation should have passed for compatible files")
 
+    @staticmethod
+    def _program(start: float, ramp_time: float, target: float = 825.0) -> dict:
+        def stage(kind: int, temperature: float, rate: float, time: float) -> dict:
+            return {
+                "stage_type": kind,
+                "temperature": temperature,
+                "heating_rate": rate,
+                "time": time,
+            }
+
+        stages = [
+            stage(0, start, 0.0, 0.0),
+            stage(1, start, 0.0, 1800.0),
+            stage(1, target, 10.0, ramp_time),
+            stage(1, target, 0.0, 1800.0),
+            stage(2, 835.0, 0.0, 0.0),
+        ]
+        return {"temperature_program": {f"stage_{i}": s for i, s in enumerate(stages)}}
+
+    @pytest.mark.parametrize(
+        ("start", "ramp_time", "target", "problem"),
+        [
+            (28.0, 4782.0, 825.0, None),
+            (21.0, 4824.0, 825.0, None),  # exactly 5 °C is still accepted
+            (31.5, 4761.0, 825.0, "more than 5 °C apart"),
+            (28.0, 4700.0, 825.0, "the duration of"),  # not explained by the start
+            (26.0, 4782.0, 825.0, "the duration of"),  # same start, other ramp
+            (28.0, 4776.0, 824.0, "the target temperature of"),
+        ],
+    )
+    def test_starting_temperature_may_differ_slightly(
+        self, caplog: Any, start: float, ramp_time: float, target: float, problem: Any
+    ) -> None:
+        sample = self._program(start, ramp_time, target)
+        baseline = self._program(26.0, 4794.0)
+        validate = BaselineSubtractor().validate_temperature_programs
+        if problem:
+            with pytest.raises(ValueError, match=problem):
+                validate(sample, baseline)
+            return
+        with caplog.at_level("WARNING", logger="pyngb.baseline"):
+            validate(sample, baseline)
+        assert len(caplog.messages) == 1
+        assert f"{start:g} °C (sample) and 26 °C (baseline)" in caplog.messages[0]
+
+    def test_warmer_start_lengthens_a_cooling_ramp(self) -> None:
+        validate = BaselineSubtractor().validate_temperature_programs
+        baseline = self._program(26.0, 276.0, target=-20.0)
+        validate(self._program(28.0, 288.0, target=-20.0), baseline)
+        with pytest.raises(ValueError, match="the duration of"):
+            validate(self._program(28.0, 264.0, target=-20.0), baseline)
+
+    def test_same_start_is_silent(self, caplog: Any) -> None:
+        program = self._program(26.0, 4794.0)
+        with caplog.at_level("WARNING", logger="pyngb.baseline"):
+            BaselineSubtractor().validate_temperature_programs(program, program)
+        assert not caplog.messages
+
+    def test_real_run_with_a_baseline_started_two_degrees_cooler(self) -> None:
+        folder = "tests/test_files/"
+        sample = folder + "Red_Oak_STA_10K_250731_R7.ngb-ss3"
+        baseline = folder + "Douglas_Fir_STA_Baseline_10K_250730_R13.ngb-bs3"
+        corrected = read_ngb(sample, baseline_file=baseline)
+        assert corrected.num_rows == read_ngb(sample).num_rows
+        # The buoyancy drift is removed: about 8 % of this 4 mg sample.
+        drift = read_ngb(sample)["mass"].to_numpy() - corrected["mass"].to_numpy()
+        assert 0.2 < drift[-1] < 0.4
+
     def test_row_preservation_boundary_and_tail(self) -> None:
         """No row may vanish: neither the sample recorded exactly at the
         program's end nor rows after it."""

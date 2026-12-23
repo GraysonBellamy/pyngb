@@ -260,8 +260,10 @@ def read_ngb(
         A ``.ngb-bs3`` / ``.ngb-cla`` contributes its (only) run; a
         ``.ngb-ds3`` / ``.ngb-dla`` — typically the sample file itself —
         contributes its embedded correction run. The baseline must have an
-        identical temperature program to the sample file. Dilatometer
-        corrections must have been measured blank (no reference sample).
+        identical temperature program to the sample file, except that the
+        programmed starting temperatures may differ by up to 5 °C (logged as
+        a warning). Dilatometer corrections must have been measured blank (no
+        reference sample).
     dynamic_axis : str, default "time"
         Axis to use for dynamic segment alignment in baseline subtraction.
         Options: "time", "sample_temperature", "furnace_temperature".

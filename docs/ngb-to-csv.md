@@ -60,7 +60,8 @@ which file was subtracted.
 To use a different correction, or one that has been renamed, choose it under
 "Correction file". It then applies to every plain sample file that is open.
 
-Both runs must use the same temperature program.
+Both runs must use the same temperature program, but their starting temperatures can
+be set up to 5 °C apart. If they differ, the converter tells you.
 
 ## Plot or export part of a run
 

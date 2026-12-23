@@ -38,6 +38,9 @@ against public datasets and the Proteus exports published with them.
   STA curves will change, most at the start of ramps; pass
   `dynamic_axis="sample_temperature"` for the old alignment. `dynamic_axis` no
   longer accepts `None`.
+- A baseline is accepted if its programmed starting temperature is within 5 °C of
+  the sample's, with a warning. Any difference used to be refused, although the
+  setting usually just follows the room temperature.
 - `import pyngb` no longer loads SciPy. DTG smoothing is done in NumPy and
   agrees with SciPy to about 1e-12; only `check_dsc_data` still uses SciPy.
 
