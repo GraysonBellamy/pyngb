@@ -11,6 +11,12 @@ import pytest
 from pyngb.batch import BatchProcessor, NGBDataset, process_directory, process_files
 
 
+@pytest.fixture(autouse=True)
+def _write_outputs_to_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests that name no output folder write to the current one."""
+    monkeypatch.chdir(tmp_path)
+
+
 class TestBatchProcessor:
     """Test BatchProcessor class functionality."""
 
