@@ -15,7 +15,6 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Chemistry",
     "Topic :: Scientific/Engineering :: Physics",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -23,7 +22,7 @@ classifiers = [
     "Operating System :: OS Independent",
     "Typing :: Typed",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 # Floors are verified: the full test suite passes on exactly these versions
 # (CI runs a --resolution lowest-direct leg to keep them honest).
 dependencies = [
@@ -97,7 +96,7 @@ exclude_lines = [
 ]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 88
 exclude = [
     ".bzr",
@@ -177,8 +176,8 @@ max-complexity = 10
 # No python_version pin: each environment type-checks against the interpreter
 # it runs under, so stubs always match the installed packages (numpy >= 2.5
 # ships PEP 695 stubs that mypy rejects when pinned to an older target).
-# 3.10 compatibility is enforced by the CI floors job, which runs the suite
-# on 3.10 with lowest-direct resolution.
+# 3.11 compatibility is enforced by the CI floors job, which runs the suite
+# on 3.11 with lowest-direct resolution.
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false  # Start lenient, can be stricter later

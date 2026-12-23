@@ -17,7 +17,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
         os: [ubuntu-latest, windows-latest, macos-latest]
       fail-fast: false
 
@@ -73,14 +73,14 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    # The floors are verified on 3.10 (see pyproject.toml); UV_PYTHON must
+    # The floors are verified on 3.11 (see pyproject.toml); UV_PYTHON must
     # override the repo's .python-version or uv installs 3.13, where
     # numpy 1.24.0 cannot even build.
     - name: Install uv
       uses: astral-sh/setup-uv@v7
       with:
         enable-cache: true
-        python-version: "3.10"
+        python-version: "3.11"
 
     - name: Install lowest-direct resolution
       run: |
